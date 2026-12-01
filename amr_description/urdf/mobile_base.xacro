@@ -32,8 +32,14 @@
         xyz="0 0 0"
         rpy="0 0 ${-pi/2}" />
       <geometry>
-        <mesh
-          filename="package://amr_description/meshes/Chasis_link.STL" />
+        <xacro:if value="${use_abs_path}">
+          <mesh
+          filename="file://$(find amr_description)/meshes/Chasis_link_corrected.STL" />
+        </xacro:if>
+        <xacro:unless value="${use_abs_path}">
+          <mesh
+          filename="package://amr_description/meshes/Chasis_link_corrected.STL" />
+        </xacro:unless>
       </geometry>
       <material
         name="base_color">
@@ -46,8 +52,14 @@
         xyz="0 0 0"
         rpy="0 0 ${-pi/2}" />
       <geometry>
-        <mesh
-          filename="package://amr_description/meshes/Chasis_link.STL" />
+        <xacro:if value="${use_abs_path}">
+          <mesh
+          filename="file://$(find amr_description)/meshes/Chasis_link_corrected.STL" />
+        </xacro:if>
+        <xacro:unless value="${use_abs_path}">
+          <mesh
+          filename="package://amr_description/meshes/Chasis_link_corrected.STL" />
+        </xacro:unless>
       </geometry>
     </collision>
   </link>
@@ -74,8 +86,8 @@
     <parent link="right_steering_link"/>
     <child link="front_right_axle_carrier"/>
     <axis xyz = "0 0 1"/>
-    <limit lower="-0.523599" upper="0.523599" effort="0.5649" velocity="4.553"/>
-    <!-- <limit lower="-0.3" upper="0.3" effort="0.5649" velocity="4.553"/> -->
+    <limit lower="-0.3" upper="0.3" effort="0.5649" velocity="0.4553"/>
+    <!-- <limit lower="-0.3" upper="0.3" effort="0.5649" velocity="0.4553"/> -->
   </joint>
   <link name="front_right_axle_carrier">
     <xacro:null_inertial/>
@@ -102,8 +114,14 @@
         xyz="0 0 0"
         rpy="0 0 0" />
       <geometry>
-        <mesh
+        <xacro:if value="${use_abs_path}">
+          <mesh
+          filename="file://$(find amr_description)/meshes/front_right_wheel_link.STL" />
+        </xacro:if>
+        <xacro:unless value="${use_abs_path}">
+          <mesh
           filename="package://amr_description/meshes/front_right_wheel_link.STL" />
+        </xacro:unless>
       </geometry>
       <material
         name="wheel_color">
@@ -116,8 +134,14 @@
         xyz="0 0 0"
         rpy="0 0 0" />
       <geometry>
-        <mesh
+        <xacro:if value="${use_abs_path}">
+          <mesh
+          filename="file://$(find amr_description)/meshes/front_right_wheel_link.STL" />
+        </xacro:if>
+        <xacro:unless value="${use_abs_path}">
+          <mesh
           filename="package://amr_description/meshes/front_right_wheel_link.STL" />
+        </xacro:unless>
       </geometry>
     </collision>
   </link>
@@ -132,7 +156,7 @@
     <child
       link="front_right_wheel_link" />
     <axis
-      xyz="-1 0 -0.00030616" />
+      xyz="-1 0 0" />
     <dynamics
       damping="0.5"
       friction="1" />
@@ -155,8 +179,8 @@
     <parent link="left_steering_link"/>
     <child link="front_left_axle_carrier"/>
     <axis xyz = "0 0 1"/>
-    <limit lower="-0.523599" upper="0.523599" effort="0.5649" velocity="4.553"/>
-    <!-- <limit lower="-0.3" upper="0.3" effort="0.5649" velocity="4.553"/> -->
+    <limit lower="-0.3" upper="0.3" effort="0.5649" velocity="0.4553"/>
+    <!-- <limit lower="-0.3" upper="0.3" effort="0.5649" velocity="0.4553"/> -->
   </joint>
   <link name="front_left_axle_carrier">
     <xacro:null_inertial/>
@@ -182,8 +206,14 @@
         xyz="0 0 0"
         rpy="0 0 0" />
       <geometry>
-        <mesh
+        <xacro:if value="${use_abs_path}">
+          <mesh
+          filename="file://$(find amr_description)/meshes/front_left_wheel_link.STL" />
+        </xacro:if>
+        <xacro:unless value="${use_abs_path}">
+          <mesh
           filename="package://amr_description/meshes/front_left_wheel_link.STL" />
+        </xacro:unless>
       </geometry>
       <material
         name="wheel_color">
@@ -196,8 +226,14 @@
         xyz="0 0 0"
         rpy="0 0 0" />
       <geometry>
-        <mesh
+        <xacro:if value="${use_abs_path}">
+          <mesh
+          filename="file://$(find amr_description)/meshes/front_left_wheel_link.STL" />
+        </xacro:if>
+        <xacro:unless value="${use_abs_path}">
+          <mesh
           filename="package://amr_description/meshes/front_left_wheel_link.STL" />
+        </xacro:unless>
       </geometry>
     </collision>
   </link>
@@ -238,8 +274,14 @@
         xyz="0 0 0"
         rpy="0 0 0" />
       <geometry>
-        <mesh
+        <xacro:if value="${use_abs_path}">
+          <mesh
+          filename="file://$(find amr_description)/meshes/rear_right_wheel_link.STL" />
+        </xacro:if>
+        <xacro:unless value="${use_abs_path}">
+          <mesh
           filename="package://amr_description/meshes/rear_right_wheel_link.STL" />
+        </xacro:unless>
       </geometry>
       <material
         name="wheel_color">
@@ -252,8 +294,14 @@
         xyz="0 0 0"
         rpy="0 0 0" />
       <geometry>
-        <mesh
+        <xacro:if value="${use_abs_path}">
+          <mesh
+          filename="file://$(find amr_description)/meshes/rear_right_wheel_link.STL" />
+        </xacro:if>
+        <xacro:unless value="${use_abs_path}">
+          <mesh
           filename="package://amr_description/meshes/rear_right_wheel_link.STL" />
+        </xacro:unless>
       </geometry>
     </collision>
   </link>
@@ -262,7 +310,7 @@
     type="continuous">
     <origin
       xyz="-0.686 -0.44847 0.038273"
-      rpy="0 0.00030616 ${pi/2}" />
+      rpy="0 0.00030616 -${pi/2}" />
     <parent
       link="base_link" />
     <child
@@ -294,8 +342,14 @@
         xyz="0 0 0"
         rpy="0 0 0" />
       <geometry>
-        <mesh
+        <xacro:if value="${use_abs_path}">
+          <mesh
+          filename="file://$(find amr_description)/meshes/rear_left_wheel_link.STL" />
+        </xacro:if>
+        <xacro:unless value="${use_abs_path}">
+          <mesh
           filename="package://amr_description/meshes/rear_left_wheel_link.STL" />
+        </xacro:unless>
       </geometry>
       <material
         name="wheel_color">
@@ -308,8 +362,14 @@
         xyz="0 0 0"
         rpy="0 0 0" />
       <geometry>
-        <mesh
+        <xacro:if value="${use_abs_path}">
+          <mesh
+          filename="file://$(find amr_description)/meshes/rear_left_wheel_link.STL" />
+        </xacro:if>
+        <xacro:unless value="${use_abs_path}">
+          <mesh
           filename="package://amr_description/meshes/rear_left_wheel_link.STL" />
+        </xacro:unless>
       </geometry>
     </collision>
   </link>

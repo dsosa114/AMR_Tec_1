@@ -1,0 +1,33 @@
+controller_manager:
+  ros__parameters:
+
+    update_rate: 50
+
+    joint_state_broadcaster:
+      type: joint_state_broadcaster/JointStateBroadcaster
+
+    ackermann_steering_controller:
+      type: ackermann_steering_controller/AckermannSteeringController
+
+ackermann_steering_controller:
+  ros__parameters:
+    #<!-- Important -->
+    #<!-- These parameters still need physical validation -->  
+    steering_track_width: 0.98 # Can take into account the kingpin of the tire.
+    traction_track_width: 0.896
+    wheelbase: 1.4
+    traction_wheels_radius: 0.288
+
+    traction_joints_names: ['rear_right_wheel_joint', 'rear_left_wheel_joint']
+    steering_joints_names: ['front_right_steering_joint', 'front_left_steering_joint']
+
+    reference_timeout: 1.0
+    open_loop: false
+    reduce_wheel_speed_until_steering_reached: false
+    velocity_rolling_window_size: 10
+    base_frame_id: base_footprint
+    odom_frame_id: odom
+    enable_odom_tf: true
+    twist_covariance_diagonal: [0.0, 7.0, 14.0, 21.0, 28.0, 35.0]
+    pose_covariance_diagonal: [0.0, 7.0, 14.0, 21.0, 28.0, 35.0]
+    position_feedback: false
