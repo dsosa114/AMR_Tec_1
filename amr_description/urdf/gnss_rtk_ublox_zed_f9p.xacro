@@ -21,8 +21,14 @@
         xyz="0 0 0"
         rpy="0 0 0" />
       <geometry>
-        <mesh
+        <xacro:if value="${use_abs_path}">
+          <mesh
+          filename="file://$(find amr_description)/meshes/RTK_link.STL" />
+        </xacro:if>
+        <xacro:unless value="${use_abs_path}">
+          <mesh
           filename="package://amr_description/meshes/RTK_link.STL" />
+        </xacro:unless>
       </geometry>
       <material
         name="">
@@ -35,8 +41,14 @@
         xyz="0 0 0"
         rpy="0 0 0" />
       <geometry>
-        <mesh
+        <xacro:if value="${use_abs_path}">
+          <mesh
+          filename="file://$(find amr_description)/meshes/RTK_link.STL" />
+        </xacro:if>
+        <xacro:unless value="${use_abs_path}">
+          <mesh
           filename="package://amr_description/meshes/RTK_link.STL" />
+        </xacro:unless>
       </geometry>
     </collision>
   </link>
