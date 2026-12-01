@@ -1,0 +1,46 @@
+# Tuning knobs (safe to change between runs).
+planner:
+  v_cruise: 1.0
+  lattice_mode: corridor   # corridor | offsets
+  delta_d: 1.5             # used in offsets mode
+  offsets: [-2, -1, 0, 1, 2]
+  r_safe: 0.5              # SAFETY RADIUS [m]
+  k_sigma: 2.0
+  r_safe_cone: 0.3         # safety radius around cones [m]
+  d_pref: 0.0              # PENDING preferred lane offset from corridor centerline
+  m_stop: 1.0
+  t_clear: 2.0
+
+turn:
+  v_turn: 0.5              # speed through the 90 deg turn [m/s]
+  n_radii: 5
+  radius_span: 4.0
+  exit_width_min: 2.5
+
+escort:                    # person walking beside the car (emergency buttons on both sides)
+  enabled: true
+  sides: [left, right]
+  gap_max: 2.0             # lateral band beside the body [m]
+  lane_change_margin: 0.5
+
+mpc:
+  dt: 0.1
+  N: 40
+  q_d: 2.0
+  q_psi: 1.0
+  q_v: 1.0
+  r_delta: 0.5
+  r_a: 0.1
+  r_ddelta: 5.0
+  r_da: 1.0
+
+noise:
+  encoder_v: 0.15
+  gyro: 0.02
+  imu_heading: 0.03
+  camera_d: 0.10
+  camera_psi: 0.05
+
+rates:
+  control: 10.0
+  planner: 5.0

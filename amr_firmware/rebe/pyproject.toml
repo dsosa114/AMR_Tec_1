@@ -1,0 +1,24 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "rebe"
+version = "0.1.0"
+description = "Autonomous navigation for the AMR TEC 1: Frenet kinematic bicycle, EKF, quintic lattice planner, MPC"
+requires-python = ">=3.10"
+dependencies = ["numpy>=1.24", "scipy>=1.10", "osqp>=1.0", "pyyaml>=6", "pyserial>=3.5"]
+
+[project.optional-dependencies]
+dev = ["pytest", "matplotlib"]
+can = ["python-can>=4"]
+
+[tool.setuptools.packages.find]
+include = ["rebe*"]
+
+[tool.setuptools.package-data]
+"rebe.config" = ["*.yaml"]
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]
