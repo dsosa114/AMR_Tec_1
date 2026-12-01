@@ -1,0 +1,39 @@
+# AMR TEC 1 — physical parameters.
+# Values marked PENDING are estimates; replace them after measuring the car.
+vehicle:
+  wheelbase: 1.40          # URDF AMR_Tec_1 (1.3999 m)
+  l_rear: 0.315            # chassis mesh: rear axle -> rear bumper
+  l_front: 1.685           # chassis mesh: rear axle -> front bumper
+  width: 1.17              # over the front wheels (body 1.12 m); used for collisions
+  height: 0.62             # body height (documentation)
+  delta_max: 0.45          # PENDING  max LEFT  wheel angle [rad]
+  delta_min: -0.45         # PENDING  max RIGHT wheel angle [rad]
+  delta_rate_max: 0.35     # PENDING  [rad/s]
+  tau_delta: 0.30          # PENDING  [s]
+  actuation_delay: 0.15    # PENDING  [s]
+  v_max: 1.5
+  a_max: 0.5
+  a_comfort: -1.0
+  a_emergency: -2.5        # PENDING
+  jerk_max: 1.0
+  a_coast: -0.15           # PENDING
+
+encoder:
+  ppr: 10200
+  wheel_radius: 0.288      # URDF (firmware: 0.28) -> verify with a distance test
+  gear_ratio: 1.0          # PENDING (encoder is on the motor shaft)
+
+mapping:
+  steer_c0: 55.0           # firmware straight-ahead point
+  steer_k_left: -122.2     # PENDING [%/rad]
+  steer_k_right: -100.0    # PENDING [%/rad]
+  throttle_t0: 25.0        # PENDING
+  throttle_kt: 20.0        # PENDING
+  throttle_ktv: 10.0       # PENDING
+  brake_b0: 40.0
+  brake_kb: 20.0           # PENDING
+  brake_hold: 70.0
+
+hardware:
+  port: /dev/ttyACM0
+  baud: 115200

@@ -1,0 +1,178 @@
+"""
+Hardware interfaces. This is the ONLY place that knows about serial ports,
+the Interpreter's text protocol, CAN IDs or percent commands.
+
+InterpreterSerial talks to the Interpreter node (Feather RP2040 CAN, firmware
+v2.9) over USB serial in MODE SERIAL, one "ID value" line per field:
+    100 <steer %>   200 <brake %>   300 <throttle %>   310 <enable>   320 <reverse>
+    210 <emergency motriz>          211 <emergency steering>
+
+FIRMWARE GAP (until the Interpreter gets a serial watchdog): the Interpreter
+keeps re-broadcasting the last command if the PC stops talking. Work-around on
+the PC side:
+    * a sender thread transmits at ``send_rate`` and checks a deadline: if the
+      master has not fed a command for ``deadline`` seconds it sends a safe stop
+      (brake 100, throttle 0, enable 0, 210=1) and latches a fault;
+    * atexit / SIGINT / SIGTERM / exceptions call emergency_stop().
+This cannot protect against a PC freeze or a USB disconnect: the RC deadman
+(CH3/CH5) must be held by an operator in every test.
+"""
+from __future__ import annotations
+
+import atexit
+import signal
+import threading
+import time
+from abc import ABC, abstractmethod
+
+from ..config import HardwareParams
+from .mapping import ActuatorCommand, ActuatorMapper
+
+
+class HardwareInterface(ABC):
+    @abstractmethod
+    def open(self) -> None: ...
+
+    @abstractmethod
+    def send(self, cmd: ActuatorCommand) -> None: ...
+
+    def read_feedback(self) -> dict:
+        return {}
+
+    @abstractmethod
+    def emergency_stop(self) -> None: ...
+
+    @abstractmethod
+    def close(self) -> None: ...
+
+
+class InterpreterSerial(HardwareInterface):
+    def __init__(self, params: HardwareParams, serial_factory=None, install_handlers: bool = True):
+        self.p = params
+        self._factory = serial_factory
+        self._ser = None
+        self._lock = threading.Lock()
+        self._cmd: ActuatorCommand | None = None
+        self._last_feed = 0.0
+        self._running = False
+        self._thread: threading.Thread | None = None
+        self.fault: str | None = None
+        self.rx_lines: list[str] = []
+        self._install = install_handlers
+
+    # ------------------------------------------------------------ lifecycle
+    def open(self) -> None:
+        if self._factory is None:
+            import serial  # pyserial
+            self._ser = serial.Serial(self.p.port, self.p.baud, timeout=0)
+        else:
+            self._ser = self._factory()
+        self._write("MODE SERIAL")
+        self._write("210 0")
+        self._write("211 0")
+        self._last_feed = time.monotonic()
+        self._running = True
+        self._thread = threading.Thread(target=self._loop, name="interpreter-tx", daemon=True)
+        self._thread.start()
+        if self._install:
+            atexit.register(self.emergency_stop)
+            for sig in (signal.SIGINT, signal.SIGTERM):
+                try:
+                    prev = signal.getsignal(sig)
+
+                    def _h(signum, frame, prev=prev):
+                        self.emergency_stop()
+                        if callable(prev):
+                            prev(signum, frame)
+                    signal.signal(sig, _h)
+                except ValueError:      # not in the main thread
+                    pass
+
+    def close(self) -> None:
+        self.emergency_stop()
+        self._running = False
+        if self._thread is not None:
+            self._thread.join(timeout=1.0)
+        if self._ser is not None:
+            self._ser.close()
+
+    # ------------------------------------------------------------ commands
+    def send(self, cmd: ActuatorCommand) -> None:
+        """Called by the master every control step (also feeds the deadline)."""
+        with self._lock:
+            if self.fault is None:
+                self._cmd = cmd
+            self._last_feed = time.monotonic()
+
+    def clear_fault(self) -> None:
+        with self._lock:
+            self.fault = None
+            self._write("210 0")
+
+    def emergency_stop(self) -> None:
+        with self._lock:
+            self.fault = self.fault or "emergency_stop"
+            self._cmd = ActuatorMapper.safe_stop()
+            self._send_lines(self._cmd, emergency=True)
+
+    # ------------------------------------------------------------ internals
+    def _write(self, line: str) -> None:
+        if self._ser is not None:
+            self._ser.write((line + "\n").encode("ascii"))
+
+    def _send_lines(self, c: ActuatorCommand, emergency: bool = False) -> None:
+        try:
+            self._write(f"100 {int(c.steer_pct)}")
+            self._write(f"200 {int(c.brake_pct)}")
+            self._write(f"300 {int(c.throttle_pct)}")
+            self._write(f"310 {int(c.enable)}")
+            self._write("320 0")                  # forward only
+            if emergency:
+                self._write("210 1")
+        except Exception as exc:                  # serial failure -> nothing else we can do
+            self.fault = f"serial error: {exc}"
+
+    def _drain(self) -> None:
+        try:
+            n = getattr(self._ser, "in_waiting", 0)
+            if n:
+                data = self._ser.read(n).decode("ascii", "ignore")
+                self.rx_lines.extend(data.splitlines())
+                del self.rx_lines[:-200]
+        except Exception:
+            pass
+
+    def _loop(self) -> None:
+        period = 1.0 / self.p.send_rate
+        while self._running:
+            t0 = time.monotonic()
+            with self._lock:
+                if self.fault is None and t0 - self._last_feed > self.p.deadline:
+                    self.fault = "master deadline missed"
+                    self._cmd = ActuatorMapper.safe_stop()
+                    self._send_lines(self._cmd, emergency=True)
+                elif self._cmd is not None:
+                    self._send_lines(self._cmd, emergency=self.fault is not None)
+            self._drain()
+            time.sleep(max(0.0, period - (time.monotonic() - t0)))
+
+
+class SimInterface(HardwareInterface):
+    """Passes percent commands to a simulator object with ``apply(cmd, t)``."""
+
+    def __init__(self, simulator):
+        self.sim = simulator
+        self.last: ActuatorCommand | None = None
+
+    def open(self) -> None:
+        pass
+
+    def send(self, cmd: ActuatorCommand) -> None:
+        self.last = cmd
+        self.sim.apply(cmd)
+
+    def emergency_stop(self) -> None:
+        self.send(ActuatorMapper.safe_stop())
+
+    def close(self) -> None:
+        pass
