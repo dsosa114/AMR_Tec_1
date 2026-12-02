@@ -25,6 +25,7 @@ def generate_launch_description():
     use_sim_time = LaunchConfiguration('use_sim_time')
     use_ros_control = LaunchConfiguration('use_ros_control')
     use_mock_system = LaunchConfiguration('use_mock_system')
+    use_ackermann = LaunchConfiguration('use_ackermann')
     enable_teleop = LaunchConfiguration('enable_teleop')
 
     robot_description_pkg = get_package_share_path('amr_description')
@@ -82,6 +83,7 @@ def generate_launch_description():
         launch_arguments={
             'use_sim_time': use_sim_time,
             'use_ros_control': use_ros_control,
+            'use_ackermann_controller': use_ackermann,
         }.items()
     )
 
@@ -113,6 +115,11 @@ def generate_launch_description():
             'enable_teleop',
             default_value='false',
             description='Enable joystick teleoperation (joy_node + joystick_controller) if true'
+        ),
+        DeclareLaunchArgument(
+            'use_ackermann',
+            default_value='true',
+            description='Use ackermann controller if true, otherwise use bycicle controller'
         ),
         robot_state_publisher_node,
         controller_manager_launch,

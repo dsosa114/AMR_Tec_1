@@ -34,7 +34,7 @@ void JoystickController::listener_callback(const sensor_msgs::msg::Joy::SharedPt
 {
   if (msg->buttons[4] == 1) {
     // Set the desired angle and desired velocity based on the joystick's axis
-    steering_angle_ = std::clamp(msg->axes[0] * max_steering_angle_, -0.3, 0.3);
+    steering_angle_ = std::clamp(msg->axes[0] * max_steering_angle_, -max_steering_angle_, max_steering_angle_);
     if (msg->buttons[5] == 1) {
       velocity_ = 0.15 * max_velocity_;
     } else {
