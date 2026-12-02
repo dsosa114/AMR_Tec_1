@@ -41,3 +41,7 @@ Maintain consistency in frame names, joint names, wheelbase, steering/traction c
 - `amr_control` (controller configuration)
 - `amr_hardware` (hardware drivers and actuators)
 - `amr_simulation` (simulator models and physics)
+
+## amr_1.rviz  amr_1.urdf.xacro   robot_geometry_1.yaml  
+
+These files were added with the purpose of using the exact measurements regarding the position of the LiDAR and zed2i with respect to the center of the mount link. 
