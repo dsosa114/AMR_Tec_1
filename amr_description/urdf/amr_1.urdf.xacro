@@ -1,0 +1,124 @@
+<?xml version="1.0"?>
+<!--
+  AMR Tec 1 - simplified description (boxes and cylinders).
+  All editable positions live in config/robot_geometry_1.yaml (no need to touch this file).
+
+  Tree:  base_link -> chassis_link -> sensor_mount_link -> velodyne_base_link -> velodyne
+                                                         -> zed2i_camera_link (ZED wrapper adds its frames below)
+         base_link -> 4 wheels
+-->
+<robot name="amr_tec_1" xmlns:xacro="http://www.ros.org/wiki/xacro">
+
+  <xacro:arg name="geometry_file" default="$(find amr_description)/config/robot_geometry_1.yaml"/>
+  <xacro:property name="geo" value="${xacro.load_yaml('$(arg geometry_file)')}"/>
+  <xacro:property name="mount" value="${geo['sensor_mount']}"/>
+  <xacro:property name="lidar" value="${geo['lidar_in_mount']}"/>
+  <xacro:property name="zed"   value="${geo['zed_in_mount']}"/>
+
+  <!-- ===================== CHASSIS (measured from the STL) ===================== -->
+  <xacro:property name="chassis_length"   value="2.004"/>
+  <xacro:property name="chassis_width"    value="1.000"/>
+  <xacro:property name="chassis_height"   value="0.463"/>
+  <xacro:property name="ground_clearance" value="0.170"/>
+
+  <!-- ===================== WHEELS (measured from the STL) ===================== -->
+  <xacro:property name="wheel_radius"  value="0.288"/>
+  <xacro:property name="wheel_width"   value="0.176"/>
+  <xacro:property name="wheelbase"     value="1.400"/>
+  <xacro:property name="track"         value="1.096"/>   <!-- TODO: confirm with a tape -->
+  <xacro:property name="rear_overhang" value="0.285"/>   <!-- chassis rear edge -> rear axle -->
+
+  <!-- Rear axle position relative to the chassis center -->
+  <xacro:property name="rear_axle_from_center" value="${-(chassis_length/2 - rear_overhang)}"/>  <!-- -0.717 -->
+
+  <!-- base_link convention: chassis center x seen from base_link -->
+  <xacro:if value="${geo['base_link_reference'] == 'rear_axle'}">
+    <xacro:property name="chassis_x" value="${-rear_axle_from_center}"/>   <!-- +0.717 -->
+  </xacro:if>
+  <xacro:unless value="${geo['base_link_reference'] == 'rear_axle'}">
+    <xacro:property name="chassis_x" value="0.0"/>
+  </xacro:unless>
+
+  <!-- ===================== SENSOR SIZES (datasheets) ===================== -->
+  <xacro:property name="vlp_radius"   value="0.0517"/>
+  <xacro:property name="vlp_height"   value="0.0717"/>
+  <xacro:property name="vlp_origin_z" value="0.0377"/>
+  <xacro:property name="zed_size_x"   value="0.0303"/>
+  <xacro:property name="zed_size_y"   value="0.1753"/>
+  <xacro:property name="zed_size_z"   value="0.0431"/>
+
+  <material name="chassis_grey"><color rgba="0.55 0.57 0.60 1.0"/></material>
+  <material name="tire_black"><color rgba="0.08 0.08 0.08 1.0"/></material>
+  <material name="lidar_blue"><color rgba="0.10 0.35 0.75 1.0"/></material>
+  <material name="zed_dark"><color rgba="0.15 0.15 0.15 1.0"/></material>
+  <material name="mount_orange"><color rgba="0.95 0.55 0.10 1.0"/></material>
+
+  <!-- ===================== LINKS & JOINTS ===================== -->
+  <link name="base_link"/>
+
+  <link name="chassis_link">
+    <visual><geometry><box size="${chassis_length} ${chassis_width} ${chassis_height}"/></geometry><material name="chassis_grey"/></visual>
+    <collision><geometry><box size="${chassis_length} ${chassis_width} ${chassis_height}"/></geometry></collision>
+  </link>
+  <joint name="chassis_joint" type="fixed">
+    <parent link="base_link"/><child link="chassis_link"/>
+    <origin xyz="${chassis_x} 0 ${ground_clearance + chassis_height/2}" rpy="0 0 0"/>
+  </joint>
+
+  <xacro:macro name="wheel" params="name x y">
+    <link name="${name}_wheel_link">
+      <visual><origin xyz="0 0 0" rpy="${pi/2} 0 0"/><geometry><cylinder radius="${wheel_radius}" length="${wheel_width}"/></geometry><material name="tire_black"/></visual>
+      <collision><origin xyz="0 0 0" rpy="${pi/2} 0 0"/><geometry><cylinder radius="${wheel_radius}" length="${wheel_width}"/></geometry></collision>
+    </link>
+    <joint name="${name}_wheel_joint" type="fixed">
+      <parent link="base_link"/><child link="${name}_wheel_link"/>
+      <origin xyz="${x} ${y} ${wheel_radius}" rpy="0 0 0"/>
+    </joint>
+  </xacro:macro>
+  <xacro:wheel name="rear_left"   x="${chassis_x + rear_axle_from_center}"             y="${ track/2}"/>
+  <xacro:wheel name="rear_right"  x="${chassis_x + rear_axle_from_center}"             y="${-track/2}"/>
+  <xacro:wheel name="front_left"  x="${chassis_x + rear_axle_from_center + wheelbase}" y="${ track/2}"/>
+  <xacro:wheel name="front_right" x="${chassis_x + rear_axle_from_center + wheelbase}" y="${-track/2}"/>
+
+  <!-- Sensor mount: origin = center of its bottom plate. Placed from the chassis FRONT TOP EDGE. -->
+  <link name="sensor_mount_link">
+    <visual>
+      <origin xyz="0 0 0.005" rpy="0 0 0"/>
+      <geometry><box size="0.20 0.20 0.01"/></geometry>
+      <material name="mount_orange"/>
+    </visual>
+  </link>
+  <joint name="sensor_mount_joint" type="fixed">
+    <parent link="chassis_link"/><child link="sensor_mount_link"/>
+    <origin xyz="${chassis_length/2 + mount['x']} ${mount['y']} ${chassis_height/2 + mount['z']}"
+            rpy="${mount['roll']} ${mount['pitch']} ${mount['yaw']}"/>
+  </joint>
+
+  <!-- Velodyne VLP-16 (base) -->
+  <link name="velodyne_base_link">
+    <visual><origin xyz="0 0 ${vlp_height/2}" rpy="0 0 0"/><geometry><cylinder radius="${vlp_radius}" length="${vlp_height}"/></geometry><material name="lidar_blue"/></visual>
+    <collision><origin xyz="0 0 ${vlp_height/2}" rpy="0 0 0"/><geometry><cylinder radius="${vlp_radius}" length="${vlp_height}"/></geometry></collision>
+  </link>
+  <joint name="velodyne_base_joint" type="fixed">
+    <parent link="sensor_mount_link"/><child link="velodyne_base_link"/>
+    <origin xyz="${lidar['x']} ${lidar['y']} ${lidar['z']}" rpy="${lidar['roll']} ${lidar['pitch']} ${lidar['yaw']}"/>
+  </joint>
+
+  <!-- frame_id of /velodyne_points -->
+  <link name="velodyne"/>
+  <joint name="velodyne_joint" type="fixed">
+    <parent link="velodyne_base_link"/><child link="velodyne"/>
+    <origin xyz="0 0 ${vlp_origin_z}" rpy="0 0 0"/>
+  </joint>
+
+  <!-- ZED 2i: zed2i_camera_link = bottom screw hole -->
+  <link name="zed2i_camera_link">
+    <visual><origin xyz="0 0 ${zed_size_z/2}" rpy="0 0 0"/><geometry><box size="${zed_size_x} ${zed_size_y} ${zed_size_z}"/></geometry><material name="zed_dark"/></visual>
+    <collision><origin xyz="0 0 ${zed_size_z/2}" rpy="0 0 0"/><geometry><box size="${zed_size_x} ${zed_size_y} ${zed_size_z}"/></geometry></collision>
+  </link>
+  <joint name="zed2i_camera_joint" type="fixed">
+    <parent link="sensor_mount_link"/><child link="zed2i_camera_link"/>
+    <origin xyz="${zed['x']} ${zed['y']} ${zed['z']}" rpy="${zed['roll']} ${zed['pitch']} ${zed['yaw']}"/>
+  </joint>
+
+</robot>
