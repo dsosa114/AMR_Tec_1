@@ -14,7 +14,7 @@ import os
 from ament_index_python.packages import get_package_share_path
 from launch import LaunchDescription
 from launch.actions import DeclareLaunchArgument, IncludeLaunchDescription
-from launch.conditions import IfCondition
+from launch.conditions import IfCondition, UnlessCondition
 from launch.launch_description_sources import PythonLaunchDescriptionSource
 from launch.substitutions import Command, LaunchConfiguration
 from launch_ros.actions import Node
@@ -25,6 +25,7 @@ def generate_launch_description():
     use_sim_time = LaunchConfiguration('use_sim_time')
     use_ros_control = LaunchConfiguration('use_ros_control')
     use_mock_system = LaunchConfiguration('use_mock_system')
+    use_ackermann = LaunchConfiguration('use_ackermann')
     enable_teleop = LaunchConfiguration('enable_teleop')
 
     robot_description_pkg = get_package_share_path('amr_description')
@@ -68,7 +69,16 @@ def generate_launch_description():
         package='amr_control',
         executable='user_command_to_cmdvel',
         parameters=[ego_params_path, {'use_sim_time': use_sim_time}],
-        output='screen'
+        output='screen',
+        condition=IfCondition(use_ackermann)
+    )
+
+    ackermann_to_bicycle_node = Node(
+        package='amr_control',
+        executable='ackermann_to_bicycle_controller',
+        parameters=[ego_params_path, {'use_sim_time': use_sim_time}],
+        output='screen',
+        condition=UnlessCondition(use_ackermann)
     )
 
     rviz2_node = Node(
@@ -82,6 +92,7 @@ def generate_launch_description():
         launch_arguments={
             'use_sim_time': use_sim_time,
             'use_ros_control': use_ros_control,
+            'use_ackermann_controller': use_ackermann,
         }.items()
     )
 
@@ -114,9 +125,15 @@ def generate_launch_description():
             default_value='false',
             description='Enable joystick teleoperation (joy_node + joystick_controller) if true'
         ),
+        DeclareLaunchArgument(
+            'use_ackermann',
+            default_value='true',
+            description='Use ackermann controller if true, otherwise use bycicle controller'
+        ),
         robot_state_publisher_node,
         controller_manager_launch,
         usercommand_to_cmdvel_node,
+        ackermann_to_bicycle_node,
         joystick_teleop_launch,
         rviz2_node
     ])
