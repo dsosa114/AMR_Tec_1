@@ -65,6 +65,7 @@ class InterpreterSerial(HardwareInterface):
         self._last_feed = 0.0
         self._running = False
         self._thread: threading.Thread | None = None
+        self._wake = threading.Event()        # send() wakes the TX loop right away
         self.fault: str | None = None
         self.rx_lines: list[str] = []
         self._install = install_handlers
@@ -136,6 +137,7 @@ class InterpreterSerial(HardwareInterface):
             if self.fault is None:
                 self._cmd = cmd
             self._last_feed = time.monotonic()
+        self._wake.set()                      # new command goes out now, not next tick
 
     def clear_fault(self) -> None:
         """Only an operator call clears a fault (1.7)."""
@@ -246,7 +248,8 @@ class InterpreterSerial(HardwareInterface):
                         self._send_lines(self._cmd, emergency=True)
                     if self.link.n_rx != n_before:
                         self.link.log(now, self._sent, self._sent_emergency, self.fault, self.telemetry)
-            time.sleep(max(0.0, period - (time.monotonic() - t0)))
+            self._wake.wait(max(0.0, period - (time.monotonic() - t0)))
+            self._wake.clear()
 
 
 class SimInterface(HardwareInterface):

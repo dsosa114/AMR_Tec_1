@@ -123,6 +123,13 @@ class LinkMonitor:
         if self._t("modo").hold(tel.get("modo") != "SERIAL", now) > p.echo_s:
             return f"eco: el Feather no está en modo SERIAL (modo={tel.get('modo')!r}, ¿override RC?)"
         if self._t("emg").hold(int(tx.get("emg", 0)) != 0, now) > p.echo_s:
+            # firmware v3.2+ dice por qué
+            wd = tel.get("wd") or {}
+            if wd.get("disp"):
+                return (f"Feather: watchdog serial disparado (sin comandos > {wd.get('ms', 250)} ms); "
+                        "se limpia con clear_fault()")
+            if tel.get("sinRadio"):
+                return "Feather: radio RC perdido en modo SERIAL (control apagado, sin batería o fuera de alcance)"
             return "eco: el Feather está en emergencia (tx.emg=1) sin que la Jetson la pidiera"
 
         # 1.3 eco del comando

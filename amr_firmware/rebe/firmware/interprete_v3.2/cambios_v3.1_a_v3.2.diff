@@ -1,0 +1,187 @@
+--- main_v31_original.cpp	2026-12-02 20:30:52.084152137 -0600
++++ main.cpp	2026-12-02 20:31:23.035748780 -0600
+@@ -4,6 +4,24 @@
+  * Hardware: Adafruit Feather RP2040 CAN
+  * ================================================================
+  *
++ * v3.2 — Seguridad en modo SERIAL (Fase 2):
++ *         - WATCHDOG SERIAL: si en modo SERIAL no llega un comando de
++ *           movimiento (100/200/300/310/320/330) en SERIAL_WD_MS (250 ms),
++ *           emergencia motriz: freno 100, motor 0, enable 0 (0x210 = 1).
++ *           Se ARMA con el primer comando de movimiento (210/211/MODE no
++ *           lo arman, así la PC puede abrir el puerto sin dispararlo).
++ *           Queda ENGANCHADO hasta recibir "210 0", aunque vuelvan a llegar
++ *           comandos. MODE SERIAL / salir de SERIAL lo desarman, pero no
++ *           limpian un disparo.
++ *         - RADIO PERDIDO EN SERIAL: antes, en SERIAL, perder el radio no
++ *           hacía nada (el deadman CH3/CH5 solo valía con radio vivo).
++ *           Ahora radio perdido = emergencia motriz también en SERIAL.
++ *           La dirección sigue operativa (igual que el freno con CH5).
++ *           SERIAL_REQUIERE_RADIO = 0 lo desactiva (solo banco, sin ruedas).
++ *         - Telemetría: "wd":{"arm","disp","edad","n","ms"} y "sinRadio".
++ *         - OLED: "WATCHDOG" / "NO RADIO" en lugar de "SERIAL".
++ *         La lógica de RC y AUTO no cambia.
++ *
+  * v3.1 — Sensores por CAN: decodifica encoder + IMU (0x400-0x404,
+  *         ver firmware sensores v2.0) y los agrega al snapshot en "sens".
+  *         La OLED se movió al core 1 (junto con SBUS, con FIFO de
+@@ -189,6 +207,11 @@
+ #define UMBRAL_FRENO_BLOQUEO  7
+ #define BRAKE_MIN_EFFECTIVE   40   // actuador físico: empieza a frenar desde 40%
+ 
++// ── v3.2: seguridad en modo SERIAL ────────────────────────────
++#define SERIAL_WD_MS           250   // sin comando de movimiento → emergencia motriz
++#define SERIAL_REQUIERE_RADIO  1     // 1: radio perdido en SERIAL = emergencia motriz
++                                     // 0: SOLO para banco sin ruedas / sin control
++
+ // ── CAN IDs ───────────────────────────────────────────────────
+ #define CAN_TX_DIR        0x100
+ #define CAN_TX_BRAKE      0x200
+@@ -450,6 +473,22 @@
+ bool serialEmergDir    = false;
+ String serialLine;
+ 
++// v3.2: watchdog serial (core 0 escribe; la OLED en core 1 solo lee)
++volatile bool wdArmado    = false;   // se arma con el primer comando de movimiento
++volatile bool wdDisparado = false;   // enganchado hasta "210 0"
++unsigned long wdUltimoCmd = 0;       // millis() del último comando de movimiento
++uint32_t      wdDisparos  = 0;       // cuántas veces se ha disparado
++volatile bool serialSinRadio = false; // SERIAL con radio perdido (emergencia activa)
++
++void actualizarWatchdogSerial(unsigned long now) {
++  if (modoCtrl != MODO_SERIAL) { wdArmado = false; return; }
++  if (wdArmado && !wdDisparado && (now - wdUltimoCmd > SERIAL_WD_MS)) {
++    wdDisparado = true;
++    wdDisparos++;
++    usbOut.println(F("WD disparado: sin comandos de la PC, emergencia motriz (limpiar con 210 0)"));
++  }
++}
++
+ // ================================================================
+ // SBUS DECODING (CORE 1)
+ // ================================================================
+@@ -629,6 +668,7 @@
+   byte velCAN = (byte)map(vel, 0, VEL_MAX_HIGH, 0, 100);
+   bool hayEmergMotriz = signalLost || !enable;
+   bool hayEmergDir    = signalLost;
++  if (modoCtrl == MODO_RC) serialSinRadio = false;
+ 
+   if (modoCtrl == MODO_SERIAL) {
+     dir     = serialDir;
+@@ -638,10 +678,13 @@
+     hg      = serialHighGear;
+     enable  = serialEnable;
+     if (radioVivo && !enableCh5) enable = 0;
+-    hayEmergMotriz = serialEmergMotriz || !enable;
++    // v3.2: radio perdido y watchdog también son emergencia motriz en SERIAL
++    serialSinRadio = SERIAL_REQUIERE_RADIO && signalLost;
++    hayEmergMotriz = serialEmergMotriz || !enable || wdDisparado || serialSinRadio;
+     hayEmergDir    = serialEmergDir;
+     if (freno > UMBRAL_FRENO_BLOQUEO) velCAN = 0;
+   } else if (modoCtrl == MODO_AUTO) {
++    serialSinRadio = false;
+     dir     = 50;
+     velCAN  = 0;
+     freno   = 0;
+@@ -782,6 +825,11 @@
+         edadMs(sens.t[0], now), edadMs(sens.t[1], now), edadMs(sens.t[2], now),
+         edadMs(sens.t[3], now), edadMs(sens.t[4], now));
+ 
++  // v3.2: seguridad en SERIAL
++  j.add(",\"wd\":{\"arm\":%d,\"disp\":%d,\"edad\":%ld,\"n\":%lu,\"ms\":%d},\"sinRadio\":%d",
++        wdArmado ? 1 : 0, wdDisparado ? 1 : 0, edadMs(wdUltimoCmd, now),
++        (unsigned long)wdDisparos, SERIAL_WD_MS, serialSinRadio ? 1 : 0);
++
+   // Salud del bus y del enlace USB
+   j.add(",\"can\":{\"ok\":%d,\"rx\":%lu,\"tx\":%lu,\"txerr\":%lu}",
+         canOK ? 1 : 0, (unsigned long)rxCount, (unsigned long)txCount, (unsigned long)txErr);
+@@ -886,7 +934,9 @@
+   display.print(F("AMR1"));
+ 
+   display.setCursor(40, 2);
+-  if (modoCtrl == MODO_SERIAL)      display.print(F(" SERIAL  "));
++  if (modoCtrl == MODO_SERIAL && wdDisparado)   display.print(F("WATCHDOG "));
++  else if (modoCtrl == MODO_SERIAL && serialSinRadio) display.print(F("NO RADIO "));
++  else if (modoCtrl == MODO_SERIAL) display.print(F(" SERIAL  "));
+   else if (modoCtrl == MODO_AUTO)   display.print(F("  AUTO   "));
+   else if (signalLost)              display.print(F("NO SIGNAL"));
+   else if (!cmdEnable)              display.print(F(" FRENO   "));
+@@ -986,7 +1036,7 @@
+   display.setTextColor(SSD1306_WHITE);
+   display.setCursor(20, 12); display.print(F("AMR1 CTRL"));
+   display.setTextSize(1);
+-  display.setCursor(16, 34); display.print(F("Dashboard PRO v2.9"));
++  display.setCursor(16, 34); display.print(F("Dashboard PRO v3.2"));
+   display.setCursor(8, 48);  display.print(F("CH4: -100/0/+100"));
+   display.display();
+ }
+@@ -1010,13 +1060,15 @@
+   serialFreno = 0;
+   serialEmergMotriz = false;
+   serialEmergDir = false;
+-  modoCtrl = MODO_SERIAL;
++  wdArmado = false;          // v3.2: se rearma con el primer comando de movimiento
++  modoCtrl = MODO_SERIAL;    //       (un disparo previo sigue enganchado hasta 210 0)
+   sincronizarAliasModo();
+ }
+ 
+ void ponerModo(uint8_t m) {
+   if (m == MODO_SERIAL) entrarModoSerial();
+   else {
++    wdArmado = false;        // v3.2: el watchdog solo actúa en SERIAL
+     modoCtrl = m;
+     sincronizarAliasModo();
+   }
+@@ -1075,6 +1127,7 @@
+     usbOut.println(F("300 VEL  310 EN   320 REV  330 HG"));
+     usbOut.println(F("MODE SERIAL | MODE RC | MODE AUTO | MODE RADIO"));
+     usbOut.println(F("TEL ON | TEL OFF | TEL <ms> | RAW ON | RAW OFF | STATUS"));
++    usbOut.println(F("SERIAL: watchdog 250 ms (limpiar con 210 0), radio perdido = emergencia"));
+     return;
+   }
+ 
+@@ -1112,7 +1165,14 @@
+   switch (id) {
+     case 0x100: serialDir = constrain(val, 0, 100); break;
+     case 0x200: serialFreno = constrain(val, 0, 100); break;
+-    case 0x210: serialEmergMotriz = (val != 0); break;
++    case 0x210:
++      serialEmergMotriz = (val != 0);
++      if (val == 0 && wdDisparado) {   // v3.2: única forma de limpiar el watchdog
++        wdDisparado = false;
++        wdUltimoCmd = millis();
++        usbOut.println(F("OK WD limpiado"));
++      }
++      break;
+     case 0x211: serialEmergDir = (val != 0); break;
+     case 0x300: serialVel = constrain(val, 0, 100); break;
+     case 0x310: serialEnable = (val != 0) ? 1 : 0; break;
+@@ -1123,6 +1183,11 @@
+       return;
+   }
+   aplicarInterlockSerial();
++  // v3.2: los comandos de movimiento arman y alimentan el watchdog
++  if (id != 0x210 && id != 0x211) {
++    wdUltimoCmd = millis();
++    wdArmado = true;
++  }
+   usbOut.print(F("OK 0x"));
+   usbOut.print(id, HEX);
+   usbOut.print(' ');
+@@ -1203,7 +1268,7 @@
+ 
+   if (mcp.begin(CAN_BAUDRATE)) canOK = true;
+ 
+-  usbOut.println(F("AMR1 interprete_can v3.1 (telemetria USB + sensores)"));
++  usbOut.println(F("AMR1 interprete_can v3.2 (telemetria USB + sensores + watchdog serial)"));
+   usbOut.println(F("CH3=deadman  CH4=-100 SERIAL / 0 RC / +100 AUTO  CH5=enable"));
+   usbOut.println(F("HELP | MODE SERIAL | MODE RC | MODE AUTO | MODE RADIO"));
+   usbOut.println(F("TEL ON | TEL OFF | TEL <ms> | RAW ON | RAW OFF | STATUS"));
+@@ -1220,6 +1285,7 @@
+   leerUSB();
+   actualizarModoCH4();
+   leerCANEntrante();
++  actualizarWatchdogSerial(millis());   // v3.2
+ 
+   if (now - lastCAN >= 20) {
+     lastCAN = now;

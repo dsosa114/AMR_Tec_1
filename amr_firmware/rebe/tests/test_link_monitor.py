@@ -254,3 +254,27 @@ def test_log_written(make, tmp_path):
     hw.link.close()
     recs = [json.loads(x) for x in log.read_text().splitlines()]
     assert len(recs) >= 5 and recs[-1]["sent"]["steer_pct"] == 60 and recs[-1]["tel"]["tx"]["dir"] == 60
+
+
+# ------------------------------------------------------------------ firmware v3.2
+def _tel_emg(**extra):
+    ss = ActuatorMapper.safe_stop()
+    tel = parse_line(REAL)
+    tel["tx"].update(emg=1, dir=60, brk=0, vel=20, en=1)
+    tel.update(extra)
+    return tel
+
+
+@pytest.mark.parametrize("extra,texto", [
+    ({"wd": {"arm": 1, "disp": 1, "edad": 400, "n": 1, "ms": 250}, "sinRadio": 0}, "watchdog"),
+    ({"wd": {"arm": 1, "disp": 0, "edad": 20, "n": 0, "ms": 250}, "sinRadio": 1}, "radio RC perdido"),
+    ({}, "sin que la Jetson la pidiera"),
+])
+def test_emergency_reason_from_firmware(extra, texto):
+    m = LinkMonitor(LinkParams())
+    tel = _tel_emg(**extra)
+    why = None
+    for i in range(10):
+        m.on_telemetry(tel, i * 0.05)
+        why = why or m.check(cmd(), False, i * 0.05)
+    assert why is not None and texto in why
