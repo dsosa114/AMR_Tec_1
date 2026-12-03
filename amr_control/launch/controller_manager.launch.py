@@ -74,7 +74,7 @@ def launch_setup(context, *args, **kwargs):
         "forward_velocity_controller",
         "forward_position_controller",
     ]
-    controller_spawners = [controller_spawner(ackermann_controllers if use_ackermann_controller else bycicle_controllers)]
+    controller_spawners = [controller_spawner(ackermann_controllers if use_ackermann_controller == 'true' else bycicle_controllers)]
 
     nodes_to_start = [
         controller_manager_node,

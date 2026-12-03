@@ -1,3 +1,12 @@
+vehicle_controller:
+  ros__parameters:
+    wheel_radius: 0.288
+    wheelbase: 1.4
+    track_width: 0.896
+    max_steering_angle: 0.3
+    max_velocity: 2.55
+    user_command_topic: "/amr_tec1/user_command"
+
 user_command_to_cmdvel:
   ros__parameters:
     track_width: 0.896
