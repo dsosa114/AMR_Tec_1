@@ -278,3 +278,34 @@ def test_emergency_reason_from_firmware(extra, texto):
         m.on_telemetry(tel, i * 0.05)
         why = why or m.check(cmd(), False, i * 0.05)
     assert why is not None and texto in why
+
+
+# ------------------------------------------------------------------ 1.5 con servo real (lento)
+def _tel_servo(tx_dir, fb_dir):
+    tel = parse_line(REAL)
+    tel["tx"].update(emg=0, dir=tx_dir, brk=0, vel=20, en=1)
+    tel["fb"]["dir"].update(v=fb_dir, edad=10)
+    tel["fb"]["brk"].update(v=0, edad=10)
+    return tel
+
+
+def test_slow_servo_moving_is_not_a_fault():
+    """Captura real del banco: 36 -> 75 a ~35 %/s. Antes daba falla a los 0.5 s (falso positivo)."""
+    m = LinkMonitor(LinkParams())
+    c = cmd(steer=75)
+    fb = 36.0
+    for i in range(60):                       # 3 s a 20 Hz
+        fb = min(75.0, fb + 35.0 * 0.05)
+        m.on_telemetry(_tel_servo(75, round(fb)), i * 0.05)
+        assert m.check(c, False, i * 0.05) is None
+
+
+def test_stuck_servo_still_detected():
+    m = LinkMonitor(LinkParams())
+    c = cmd(steer=75)
+    why = None
+    for i in range(30):
+        fb = min(55.0, 36.0 + 35.0 * 0.05 * i)  # avanza y se atora en 55
+        m.on_telemetry(_tel_servo(75, round(fb)), i * 0.05)
+        why = why or m.check(c, False, i * 0.05)
+    assert why and why.startswith("servo: fb.dir") and "sin avanzar" in why

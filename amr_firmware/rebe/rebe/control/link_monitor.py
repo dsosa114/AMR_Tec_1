@@ -37,7 +37,10 @@ class LinkParams:
     echo_tol: float = 3.0           # 1.3: puntos porcentuales
     echo_s: float = 0.25            # 1.3: ~5 periodos de telemetría
     servo_tol: float = 10.0         # 1.5: puntos porcentuales
-    servo_s: float = 0.5            # 1.5
+    servo_s: float = 0.5            # 1.5: sin AVANZAR hacia el comando durante este tiempo
+    servo_progress: float = 2.0     # 1.5: puntos que debe acercarse para contar como avance
+                                    #      (el servo real se mueve ~30-35 %/s: un escalón de 40
+                                    #      puntos tarda >1 s y NO es un servo trabado)
     fb_stale_ms: float = 300.0      # 1.5: fb más viejo que esto = sin medición
     servo_channels: tuple = ("dir", "brk")   # fb.vel hoy no se actualiza
     log_path: str | None = None     # 1.8: bitácora JSONL (None = apagada)
@@ -85,6 +88,8 @@ class LinkMonitor:
         self.last_rx: float | None = None
         self.n_rx = 0
         self._timers: dict[str, _Timer] = {}
+        self._best: dict[str, float] = {}       # 1.5: menor error visto en el escalón actual
+        self._best_tx: dict[str, float] = {}
         self._log = open(self.p.log_path, "a", encoding="utf-8") if self.p.log_path else None
 
     # ----------------------------------------------------------- entradas
@@ -96,6 +101,8 @@ class LinkMonitor:
     def reset(self) -> None:
         """Llamar desde clear_fault(): reinicia los temporizadores."""
         self._timers.clear()
+        self._best.clear()
+        self._best_tx.clear()
 
     # ----------------------------------------------------------- verificación
     def _t(self, name: str) -> _Timer:
@@ -152,8 +159,19 @@ class LinkMonitor:
                 self._t("servo_" + ch).hold(False, now)
                 continue
             err = abs(float(v) - float(tx[ch]))
-            if self._t("servo_" + ch).hold(err > p.servo_tol, now) > p.servo_s:
-                return f"servo: fb.{ch}={v} vs tx.{ch}={tx[ch]} (error {err:g} > {p.servo_tol:g})"
+            tm = self._t("servo_" + ch)
+            if err <= p.servo_tol:
+                tm.hold(False, now)
+                self._best.pop(ch, None)
+                continue
+            # mientras el error siga bajando, el servo va en camino: se reinicia el tiempo
+            best = self._best.get(ch)
+            if best is None or err < best - p.servo_progress or tx[ch] != self._best_tx.get(ch):
+                self._best[ch], self._best_tx[ch] = err, tx[ch]
+                tm.since = now
+            if tm.hold(True, now) > p.servo_s:
+                return (f"servo: fb.{ch}={v} vs tx.{ch}={tx[ch]} (error {err:g} > {p.servo_tol:g} "
+                        f"sin avanzar en {p.servo_s:g} s)")
         return None
 
     # ----------------------------------------------------------- 1.8 bitácora
@@ -169,6 +187,12 @@ class LinkMonitor:
             "tel": tel,
         }
         self._log.write(json.dumps(rec, separators=(",", ":")) + "\n")
+
+    def log_text(self, now: float, line: str) -> None:
+        """Respuestas de texto del Feather (OK MODE SERIAL, ERR ..., WD ...)."""
+        if self._log is not None:
+            self._log.write(json.dumps({"host_mono": round(now, 4), "texto": line[:200]},
+                                       ensure_ascii=False) + "\n")
 
     def close(self) -> None:
         if self._log is not None:

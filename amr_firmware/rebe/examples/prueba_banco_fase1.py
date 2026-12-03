@@ -10,8 +10,16 @@ todas las pruebas, así un paro seguro no frena nada de golpe. Solo se mueve el
 volante.
 
 Uso:
-    python3 examples/prueba_banco_fase1.py --solo-verificar   # checklist, no manda NADA
-    python3 examples/prueba_banco_fase1.py                    # checklist + pruebas
+    python3 examples/prueba_banco_fase1.py --solo-verificar     # checklist, no manda NADA
+    python3 examples/prueba_banco_fase1.py                      # checklist + pruebas
+    python3 examples/prueba_banco_fase1.py --calibrar-volante   # mapa % <-> δ [rad]
+
+CALIBRACIÓN DEL VOLANTE (--calibrar-volante): el volante va a varios
+porcentajes; en cada uno mides el ángulo REAL de la(s) rueda(s) delanteras
+respecto al eje del carro (grados, IZQUIERDA POSITIVA) y lo escribes. Si mides
+las dos ruedas escribe "izq,der" (p. ej. "12.5,10.8") y se promedian. Ajusta
+steer_c0, steer_k_left, steer_k_right (pct = c0 + k·δ por lado) y te imprime
+las líneas para rebe/config/vehicle.yaml. No edita el yaml: tú lo copias.
 
 Pruebas (cada una espera tu Enter; mientras espera, la Jetson sigue mandando
 volante fijo + freno, igual que lo haría el Master):
@@ -145,6 +153,11 @@ def verificar(puerto: str, segundos: float = 3.0):
           f"radio.vivo={radio.get('vivo')} fs={radio.get('fs')} — sin radio el deadman NO protege en SERIAL (v3.1)")
     c.add("Deadman habilitado (CH3 y CH5 en posición de manejar)", rc.get("en") == 1,
           f"rc.en={rc.get('en')} — sostén el deadman durante la prueba", critico=False)
+    ch = radio.get("ch") or []
+    if len(ch) > 3 and radio.get("vivo") == 1:
+        ch4 = round((ch[3] - 172) * 200 / (1811 - 172) - 100)
+        c.add("CH4 del control en SERIAL (-100)", ch4 <= -50,
+              f"CH4={ch4:+d} — en 0 (RC) el Feather puede regresar a RC; ponlo en -100", critico=False)
     if "wd" in last:
         c.add("Firmware", True, "v3.2+ con watchdog serial", critico=False)
     else:
@@ -179,6 +192,7 @@ class Banco:
         self.fault_t = None
         self._radio_mal_desde = None
         self._last_print = 0.0
+        self.quiet = False            # no reescribir la línea de estado mientras escribes un valor
         self.resultados = []
 
     # ---------------------------------------------------------------- envío
@@ -208,7 +222,7 @@ class Banco:
                 self.hw.fault = "banco: radio RC perdido (paro seguro mandado por la Jetson)"
         else:
             self._radio_mal_desde = None
-        if now - self._last_print > 0.5:
+        if not self.quiet and now - self._last_print > 0.5:
             self._last_print = now
             print("\r" + self.estado(), end="", flush=True)
 
@@ -255,8 +269,25 @@ class Banco:
         self.esperar(timeout=1.0)
         return self.hw.fault is None
 
+    def estado_limpio(self, prueba) -> bool:
+        """Cada prueba empieza SIN falla; si la anterior dejó una, se limpia o se aborta."""
+        self.fault_t = None
+        if self.hw.fault is None:
+            return True
+        k, txt = self.pedir(f"Antes de '{prueba}' hay una falla enganchada: {self.hw.fault}\n"
+                            "    Corrige la causa y presiona Enter para limpiarla ('s' + Enter para saltar la prueba).")
+        if txt == "s":
+            self.registrar(prueba, None, "saltada (había una falla previa)")
+            return False
+        if self.limpiar():
+            return True
+        self.registrar(prueba, None, f"no se corrió: la falla no se limpia ({self.hw.fault})")
+        return False
+
     # ---------------------------------------------------------------- pruebas
     def prueba_volante(self):
+        if not self.estado_limpio("1.2 volante medido -> EKF"):
+            return
         from rebe.control.link_monitor import LinkParams
         tol = LinkParams().servo_tol
         acc0 = self.m.ekf.stats["steering_fb"]["accepted"]
@@ -265,7 +296,7 @@ class Banco:
         for sp in (self.c0, self.c0 - self.amp, self.c0 + self.amp, self.c0):
             self.sp = sp
             print(f"\n  volante -> {sp}")
-            self.esperar(timeout=3.0)
+            self.esperar(timeout=4.0)          # el servo real va a ~30-35 %/s
             fbk = self.hw.read_feedback() or {}
             fdir = fbk.get("steer_meas_pct")
             if self.hw.fault or fdir is None:
@@ -287,6 +318,8 @@ class Banco:
         self.sp = self.c0
 
     def prueba_deadman(self):
+        if not self.estado_limpio("deadman"):
+            return
         k, txt = self.pedir("DEADMAN: presiona Enter y LUEGO suelta el CH3 (o baja el CH5). "
                             "Se esperan hasta 15 s. ('s' + Enter para saltar)")
         if txt == "s":
@@ -297,6 +330,9 @@ class Banco:
         self.esperar(hasta=lambda: self.hw.fault is not None, timeout=15.0)
         if self.hw.fault is None:
             self.registrar("deadman", False, "no se detectó falla al soltar el deadman")
+            return
+        if "emergencia" not in self.hw.fault:
+            self.registrar("deadman", False, f"saltó otra falla, no la del deadman: {self.hw.fault}")
             return
         self.registrar("deadman", True, f"falla detectada: {self.hw.fault} ({time.monotonic() - t0:.2f} s después del aviso)")
 
@@ -309,6 +345,8 @@ class Banco:
         self.registrar("1.7 clear_fault()", limpia, "enlace sano otra vez" if limpia else f"vuelve a fallar: {self.hw.fault}")
 
     def prueba_nodo_direccion(self):
+        if not self.estado_limpio("1.5 nodo de dirección sin medición"):
+            return
         k, txt = self.pedir("1.5 (OPCIONAL): presiona Enter y LUEGO desconecta la alimentación o el conector CAN "
                             "del NODO DE DIRECCIÓN. ('s' + Enter para saltarla)")
         if txt == "s":
@@ -325,7 +363,86 @@ class Banco:
         limpia = self.limpiar()
         self.registrar("1.5 recuperación", limpia, "ok" if limpia else f"sigue: {self.hw.fault}")
 
+    def calibrar_volante(self, puntos):
+        np = self.np
+        print("\n=== Calibración del volante ===\n"
+              "En cada punto: espera a que el volante se detenga, mide el ángulo de la rueda respecto al eje\n"
+              "del carro (IZQUIERDA = positivo, DERECHA = negativo, en GRADOS) y escríbelo + Enter.\n"
+              "Dos ruedas: 'izq,der' (se promedian). 's' salta el punto, 'q' termina.")
+        datos = []
+        for sp in puntos:
+            self.sp = sp
+            self.esperar(timeout=2.5)
+            while True:
+                fbk = self.hw.read_feedback() or {}
+                print(f"\n\n>>> volante mandado {sp} %, medido fb.dir {fbk.get('steer_meas_pct')} %. Ángulo [°]: ",
+                      end="", flush=True)
+                self.quiet = True
+                k, txt = self.esperar()
+                self.quiet = False
+                if self.hw.fault:
+                    print(f"    falla: {self.hw.fault} — se detiene la calibración")
+                    return self._resultado_calibracion(datos)
+                if txt in ("s", "q"):
+                    break
+                try:
+                    vals = [float(v) for v in txt.replace(" ", "").split(",") if v]
+                    if not vals:
+                        raise ValueError
+                except ValueError:
+                    print("    no entendí; escribe un número (p. ej. 12.5), 'izq,der', 's' o 'q'")
+                    continue
+                fb_pct = (self.hw.read_feedback() or {}).get("steer_meas_pct")
+                ang = float(np.mean(vals))
+                datos.append({"cmd": sp, "fb": fb_pct, "grados": round(ang, 3), "medidas": vals})
+                print(f"    guardado: cmd {sp} %, fb {fb_pct} %, {ang:+.2f}°")
+                break
+            if txt == "q":
+                break
+        self.sp = self.c0
+        self.esperar(timeout=1.5)
+        return self._resultado_calibracion(datos)
+
+    def _resultado_calibracion(self, datos):
+        np = self.np
+        m = self.m.p.mapping
+        res = {"datos": datos, "antes": {"steer_c0": m.steer_c0, "steer_k_left": m.steer_k_left,
+                                          "steer_k_right": m.steer_k_right}}
+        izq = [d for d in datos if d["grados"] > 0.5]
+        der = [d for d in datos if d["grados"] < -0.5]
+        if len(datos) < 3 or not izq or not der:
+            print("\nPocos puntos (hace falta al menos uno a cada lado y el centro): no se calculan coeficientes.")
+            res["ok"] = False
+            return res
+        # el ajuste usa la posición MEDIDA (fb.dir) si existe: el feedback y el comando comparten escala
+        x = np.array([d["fb"] if d["fb"] is not None else d["cmd"] for d in datos], float)
+        dl = np.radians([d["grados"] for d in datos])
+        A = np.column_stack([np.ones_like(dl), np.maximum(dl, 0.0), np.minimum(dl, 0.0)])
+        (c0, kl, kr), *_ = np.linalg.lstsq(A, x, rcond=None)
+        pred = A @ np.array([c0, kl, kr])
+        resid = x - pred
+        res.update(ok=bool(kl < 0 and kr < 0), steer_c0=round(float(c0), 2), steer_k_left=round(float(kl), 1),
+                   steer_k_right=round(float(kr), 1), residuo_max_pct=round(float(np.max(np.abs(resid))), 2))
+        print("\n=== Resultado de la calibración ===")
+        print(f"  {'cmd':>4} {'fb':>5} {'grados':>8} {'ajuste %':>9} {'residuo':>8}")
+        for d, pr, r in zip(datos, pred, resid):
+            print(f"  {d['cmd']:>4} {str(d['fb']):>5} {d['grados']:>+8.2f} {pr:>9.1f} {r:>+8.2f}")
+        print(f"\n  antes:  steer_c0={m.steer_c0}  steer_k_left={m.steer_k_left}  steer_k_right={m.steer_k_right}")
+        print(f"  ahora:  steer_c0={c0:.2f}  steer_k_left={kl:.1f}  steer_k_right={kr:.1f}"
+              f"   (residuo máx {res['residuo_max_pct']} %)")
+        if not res["ok"]:
+            print("  OJO: alguna pendiente salió positiva: revisa el signo (izquierda = positivo) y repite.")
+        else:
+            print("\n  Para rebe/rebe/config/vehicle.yaml (sección mapping):")
+            print(f"    steer_c0: {c0:.2f}\n    steer_k_left: {kl:.1f}\n    steer_k_right: {kr:.1f}")
+            ext = [d["grados"] for d in datos]
+            print(f"  Ángulos medidos: {max(ext):+.1f}° izquierda, {min(ext):+.1f}° derecha "
+                  "(si mediste los topes, ajusta delta_max/delta_min en radianes)")
+        return res
+
     def prueba_usb(self):
+        if not self.estado_limpio("1.4 USB desconectado"):
+            return False
         k, txt = self.pedir("1.4 (ÚLTIMA): presiona Enter y LUEGO desconecta el cable USB del Feather. "
                             "('s' + Enter para saltar)")
         if txt == "s":
@@ -336,7 +453,7 @@ class Banco:
             self.registrar("1.4 USB desconectado", False, "no se detectó en 15 s")
             return True
         t_rx = self.hw.telemetry_rx or self.fault_t
-        det = self.fault_t - t_rx
+        det = max(0.0, self.fault_t - t_rx)
         self.registrar("1.4 USB desconectado", det < 0.3,
                        f"{self.hw.fault}; detectado {det * 1000:.0f} ms después de la última telemetría (meta < 300 ms)")
         print("\n    NOTA: con firmware v3.1 el Feather sigue aplicando el ÚLTIMO comando "
@@ -351,6 +468,9 @@ def main():
     ap.add_argument("--solo-verificar", action="store_true", help="solo el checklist, no manda nada")
     ap.add_argument("--freno", type=int, default=100, help="freno durante toda la prueba [%%]")
     ap.add_argument("--amplitud", type=int, default=20, help="puntos de volante a cada lado del centro")
+    ap.add_argument("--calibrar-volante", action="store_true", help="calibra el mapa % <-> δ (no corre las pruebas)")
+    ap.add_argument("--puntos", default="55,45,35,25,65,75,85",
+                    help="porcentajes de volante para calibrar (empieza por el centro)")
     a = ap.parse_args()
 
     ok, _ = verificar(a.puerto)
@@ -377,7 +497,8 @@ def main():
     P = load_default_params()
     P.hardware.port = a.puerto
     stamp = time.strftime("%Y%m%d_%H%M%S")
-    log = LOG_DIR / f"fase1_{stamp}.jsonl"
+    pref = "calibracion_volante" if a.calibrar_volante else "fase1"
+    log = LOG_DIR / f"{pref}_{stamp}.jsonl"
     hw = InterpreterSerial(P.hardware, link_params=LinkParams(log_path=str(log)))
     master = MasterController(P, hw)          # solo se usa su EKF (1.2); NO se llama step()
     banco = None
@@ -386,9 +507,21 @@ def main():
         hw.open()
         banco = Banco(hw, master, a.freno, a.amplitud)
         print(f"\nEnlace abierto. Bitácora: {log}")
+        banco.esperar(timeout=1.0)
+        tel = hw.telemetry or {}
+        if tel.get("modo") != "SERIAL":
+            textos = [l for l in hw.rx_lines if "MODE" in l or "ERR" in l][-5:]
+            print(f"\n\nEl Feather NO entró a modo SERIAL (modo={tel.get('modo')!r}, usb={tel.get('usb')}). "
+                  f"Respuestas: {textos or 'ninguna'}.\nPon el CH4 del control en -100 (SERIAL) y vuelve a correr.")
+            return
         banco.pedir("Volante al centro con freno puesto. Revisa que todo esté quieto y presiona Enter para empezar.")
         if hw.fault:
             banco.registrar("arranque", False, hw.fault)
+        elif a.calibrar_volante:
+            puntos = [int(v) for v in a.puntos.split(",") if v.strip()]
+            cal = banco.calibrar_volante(puntos)
+            (LOG_DIR / f"{pref}_{stamp}_resultado.json").write_text(json.dumps(cal, indent=2, ensure_ascii=False))
+            print(f"\nResultado guardado en {LOG_DIR / f'{pref}_{stamp}_resultado.json'}")
         else:
             banco.prueba_volante()
             banco.prueba_deadman()
@@ -401,8 +534,8 @@ def main():
             hw.close()                         # manda paro seguro (si el USB sigue conectado)
         except Exception:
             pass
-        if banco is not None:
-            resumen = LOG_DIR / f"fase1_{stamp}_resumen.json"
+        if banco is not None and banco.resultados:
+            resumen = LOG_DIR / f"{pref}_{stamp}_resumen.json"
             resumen.write_text(json.dumps(banco.resultados, indent=2, ensure_ascii=False))
             print("\n\n=== RESUMEN ===")
             for r in banco.resultados:

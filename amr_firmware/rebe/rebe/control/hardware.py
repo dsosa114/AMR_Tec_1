@@ -144,7 +144,10 @@ class InterpreterSerial(HardwareInterface):
         with self._lock:
             self.fault = None
             self.link.reset()
-            self._write("210 0")
+            try:
+                self._write("210 0")
+            except Exception as exc:          # USB gone: the fault stays
+                self.fault = f"serial error: {exc}"
 
     def read_feedback(self) -> dict:
         """Latest Interpreter telemetry, already interpreted.
@@ -218,9 +221,10 @@ class InterpreterSerial(HardwareInterface):
                 continue
             tel = parse_line(line)
             if tel is None:
-                self.rx_lines.append(line)      # non-telemetry text (debug, errors)
+                self.rx_lines.append(line)      # non-telemetry text (OK/ERR replies, debug)
                 if line.startswith("{"):
                     self.rx_bad_lines += 1
+                self.link.log_text(now, line)
                 continue
             self.telemetry, self.telemetry_rx = tel, now
             self.link.on_telemetry(tel, now)
