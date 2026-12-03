@@ -35,5 +35,5 @@ mapping:
   brake_hold: 70.0
 
 hardware:
-  port: /dev/ttyACM0
+  port: /dev/interprete
   baud: 115200
