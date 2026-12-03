@@ -40,4 +40,23 @@ Use the beginner-safe [Git workflow](docs/git-workflow.md) and [quick reference]
 
 ## Test section
 
+
+
+## Contributor ##
+xXxRataCuco-67xXx
+## Contributor 
+
+
+
+
+
+
+
+
+JDBZ-67 
+
+## Contributor
 Beca
+## Contributor ##
+
+JoseGuerrero67
