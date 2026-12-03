@@ -3,6 +3,7 @@ import time
 import numpy as np
 import pytest
 
+from rebe.control.link_monitor import LinkParams
 from rebe.config import load_default_params
 from rebe.control import ActuatorMapper, InterpreterSerial
 from rebe.ekf import EKF, LinearMeasurement, default_sensor_models
@@ -203,7 +204,7 @@ class FakeSerial:
 def test_interpreter_deadline_safe_stop(P):
     P.hardware.deadline = 0.1
     fake = FakeSerial()
-    hw = InterpreterSerial(P.hardware, serial_factory=lambda: fake, install_handlers=False)
+    hw = InterpreterSerial(P.hardware, serial_factory=lambda: fake, install_handlers=False, link_params=LinkParams(enabled=False))
     hw.open()
     hw.send(ActuatorMapper(P.mapping, P.vehicle).command(0.0, 0.3, 0.5))
     time.sleep(0.05)
