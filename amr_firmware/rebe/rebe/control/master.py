@@ -11,9 +11,10 @@ its own timestamp. ``step(t)`` runs at the control rate:
 Fase 1 (sin CAN):
     1.2  each step reads ``hw.read_feedback()``; every new measured steering
          percent from the Interpreter goes to ``on_steering_feedback``.
-    1.6  ``self.heartbeat`` (e.g. HeartbeatReceiver on UDP 5005) — if Jetson B
-         stops beating for more than its timeout, perception is stale: the car
-         brakes like tracking_lost and stays latched until ``rearm()``.
+    1.6  ``self.heartbeat`` (HeartbeatMonitor fed by the thread that receives
+         Jetson B's perception on UDP 5005, or HeartbeatReceiver) — if B's packets
+         stop for more than its timeout, perception is stale: the car brakes like
+         tracking_lost and stays latched until ``rearm()``. None = disabled.
 """
 from __future__ import annotations
 

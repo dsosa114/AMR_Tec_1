@@ -4,7 +4,7 @@ import time
 import pytest
 
 from rebe.config import load_default_params
-from rebe.control.heartbeat import HeartbeatReceiver, HeartbeatSender
+from rebe.control.heartbeat import HeartbeatMonitor, HeartbeatReceiver, HeartbeatSender
 from rebe.control.master import MasterController
 from rebe.frenet import V
 from rebe.sim import cone_corridor, run
@@ -43,6 +43,33 @@ def test_heartbeat_ignores_garbage_and_counts_lost():
         s.close()
     finally:
         rx.close()
+
+
+def test_perception_json_from_jetson_b_is_the_heartbeat():
+    """El formato real de jetson_vision_emisor.py cuenta como latido y se entrega a on_packet."""
+    import json, socket
+    got = []
+    rx = HeartbeatReceiver(port=0, timeout_s=0.3, host="127.0.0.1", on_packet=got.append)
+    try:
+        s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        for seq in (10, 11, 13):
+            msg = {"src": "jetson_b", "seq": seq, "latency": 0.04, "camera": [], "vo": {"v": 0.0, "w": 0.0}}
+            s.sendto(json.dumps(msg).encode(), ("127.0.0.1", rx.port))
+        time.sleep(0.15)
+        assert not rx.stale() and rx.received == 3 and rx.lost == 1
+        assert [d["seq"] for d in got] == [10, 11, 13]
+        s.close()
+    finally:
+        rx.close()
+
+
+def test_monitor_fed_by_existing_perception_thread():
+    hb = HeartbeatMonitor(timeout_s=0.3)
+    assert hb.stale()
+    hb.feed(1)
+    assert not hb.stale()
+    time.sleep(0.35)
+    assert hb.stale()
 
 
 # ------------------------------------------------------------------ 1.6 en el Master
