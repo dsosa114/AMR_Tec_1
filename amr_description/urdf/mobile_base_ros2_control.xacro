@@ -1,0 +1,57 @@
+<?xml version="1.0"?>
+<robot xmlns:xacro="http://www.ros.org/wiki/xacro">
+    <xacro:macro name="mobile_base_ros2_control" params="
+        name
+        gz_sim:=true
+        use_mock_system:=true
+        ">
+        <ros2_control name="${name}" type="system">
+            <hardware>
+                <xacro:if value="${gz_sim}">
+                    <plugin>gz_ros2_control/GazeboSimSystem</plugin>
+                </xacro:if>
+                <xacro:unless value="${gz_sim}">
+                    <!-- By default, set up controllers for simulation. This won't work on real hardware -->
+                    <xacro:if value="${use_mock_system}">
+                        <plugin>mock_components/GenericSystem</plugin>
+                        <param name="calculate_dynamics">true</param>
+                    </xacro:if>
+                    <xacro:unless value="${use_mock_system}">
+                        <plugin>ackermann_hardware_interface/AckermannHardwareInterface</plugin>
+                        <param name="steering_motor_id">1</param>
+                        <param name="traction_motor_id">2</param>
+                        <param name="board_port">/dev/ttyACM0</param>
+                        <param name="wheelbase">0.22</param>
+                        <param name="track_width">0.2</param>
+                    </xacro:unless>
+                </xacro:unless>
+            </hardware>
+            <joint name="front_right_steering_joint">
+                <command_interface name="position" />
+                <state_interface name="position" />
+            </joint>
+            <joint name="front_left_steering_joint">
+                <command_interface name="position"/>
+                <state_interface name="position" />
+            </joint>
+            <joint name="rear_right_wheel_joint">
+                <command_interface name="velocity"/>
+                <state_interface name="position" />
+                <state_interface name="velocity" />
+            </joint>
+            <joint name="rear_left_wheel_joint">
+                <command_interface name="velocity"/>
+                <state_interface name="position" />
+                <state_interface name="velocity" />
+            </joint>
+            <joint name="front_right_wheel_joint">
+                <state_interface name="position" />
+                <state_interface name="velocity" />
+            </joint>
+            <joint name="front_left_wheel_joint">
+                <state_interface name="position" />
+                <state_interface name="velocity" />
+            </joint>
+        </ros2_control>
+    </xacro:macro>  
+</robot>

@@ -9,6 +9,10 @@
 
   <buildtool_depend>ament_cmake</buildtool_depend>
 
+  <exec_depend>amr_description</exec_depend>
+  <exec_depend>controller_manager</exec_depend>
+  <exec_depend>ackermann_steering_controller</exec_depend>
+
   <test_depend>ament_lint_auto</test_depend>
   <test_depend>ament_lint_common</test_depend>
 
@@ -16,3 +20,4 @@
     <build_type>ament_cmake</build_type>
   </export>
 </package>
+
