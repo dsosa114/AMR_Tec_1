@@ -6,8 +6,8 @@ vehicle:
   l_front: 1.685           # chassis mesh: rear axle -> front bumper
   width: 1.17              # over the front wheels (body 1.12 m); used for collisions
   height: 0.62             # body height (documentation)
-  delta_max: 0.45          # PENDING  max LEFT  wheel angle [rad]
-  delta_min: -0.45         # PENDING  max RIGHT wheel angle [rad]
+  delta_max: 0.22          # max LEFT  wheel angle [rad] Se dejó por debajo de su tope, valor real: 0.225 rad
+  delta_min: -0.18         # max RIGHT wheel angle [rad] Se dejó por debajo de su tope, valor real: -0.184 rad
   delta_rate_max: 0.35     # PENDING  [rad/s]
   tau_delta: 0.30          # PENDING  [s]
   actuation_delay: 0.15    # PENDING  [s]
@@ -24,9 +24,9 @@ encoder:
   gear_ratio: 1.0          # PENDING (encoder is on the motor shaft)
 
 mapping:
-  steer_c0: 55.0           # firmware straight-ahead point
-  steer_k_left: -122.2     # PENDING [%/rad]
-  steer_k_right: -100.0    # PENDING [%/rad]
+  steer_c0: 52.0           # measured 2026-12-02: straight ahead at 52 % (calib_direccion.json)
+  steer_k_left: -231.2     # measured 2026-12-02 [%/rad]  (-0.2478 deg/%, RMS 0.37 deg)
+  steer_k_right: -261.1    # measured 2026-12-02 [%/rad]  (-0.2194 deg/%, RMS 0.32 deg)
   throttle_t0: 25.0        # PENDING
   throttle_kt: 20.0        # PENDING
   throttle_ktv: 10.0       # PENDING
