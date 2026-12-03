@@ -32,6 +32,7 @@ from dataclasses import dataclass, field
 class LinkParams:
     enabled: bool = True
     open_timeout_s: float = 1.0     # open(): esperar la primera telemetría
+    tel_period_ms: int = 50         # open() manda "TEL <ms>" (firmware v3.x, 20-5000)
     heartbeat_s: float = 0.3        # 1.4: la telemetría llega cada ~50 ms
     echo_tol: float = 3.0           # 1.3: puntos porcentuales
     echo_s: float = 0.25            # 1.3: ~5 periodos de telemetría

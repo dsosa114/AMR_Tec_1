@@ -88,6 +88,9 @@ class InterpreterSerial(HardwareInterface):
         self._write("210 0")
         self._write("211 0")
         if self.link.p.enabled:
+            # firmware v3.x default is one JSON snapshot every 100 ms; ask for 50 ms
+            # so the heartbeat (0.3 s) and echo (0.25 s) windows hold several samples
+            self._write(f"TEL {self.link.p.tel_period_ms}")
             # do not start unless the Interpreter is talking back
             t_end = time.monotonic() + self.link.p.open_timeout_s
             while self.telemetry is None and time.monotonic() < t_end:
