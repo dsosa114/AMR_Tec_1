@@ -11,7 +11,7 @@ Uso:
     python3 examples/prueba_banco_longitudinal.py --sin-watchdog-acepto   # v3.1 (ver RIESGO 1)
 
 Límites que el CÓDIGO impone (no dependen de la persona):
-    - acelerador ≤ --vel-max (default 25 %, tope fijo 35 %), solo con freno ≤ 7 %
+    - acelerador ≤ --vel-max (default 25 %, tope fijo 70 %), solo con freno ≤ 7 %
     - pulsos de acelerador de ≤ 3 s; después motor 0 y freno
     - marcha BAJA (330 0) verificada en la telemetría antes de acelerar
     - reversa siempre 0
@@ -43,7 +43,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))       # examples/
 
 from prueba_banco_fase1 import LOG_DIR, Banco, verificar  # noqa: E402
 
-TOPE_ACELERADOR = 35        # % — tope fijo en código, --vel-max no lo puede pasar
+TOPE_ACELERADOR = 70        # % — tope fijo en código, --vel-max no lo puede pasar
 FRENO_BLOQUEO = 7           # firmware: freno > 7 % anula el acelerador
 PULSO_MAX_S = 3.0
 
@@ -156,7 +156,7 @@ class BancoLongitudinal(Banco):
     def prueba_acelerador(self):
         if not self.estado_limpio("A acelerador"):
             return
-        pasos = [v for v in (10, 15, 20, 25, 30, 35) if v <= self.vel_max]
+        pasos = [v for v in (40, 45, 50, 55, 60, 65) if v <= self.vel_max]
         k, txt = self.pedir(f"A: pulsos de acelerador {pasos} % ({PULSO_MAX_S:g} s c/u, freno en 0). "
                             "Manos fuera, deadman en mano. Enter para el primero, 's' salta.")
         if txt == "s":
@@ -323,9 +323,23 @@ def main():
             print(f"\nNo se pudo confirmar marcha BAJA (tx.hg={(b.tel().get('tx') or {}).get('hg')}). No se acelera.")
             return
         print("\nMarcha baja confirmada (tx.hg=0).")
-        if hw.fault:
+        b.esperar(timeout=0.6)                 # deja que el monitor vea el estado del Feather
+        if hw.fault and "watchdog" in hw.fault:
+            print("\n\nEl watchdog del Feather quedó disparado de la sesión anterior: es lo normal al cerrar\n"
+                  "el programa (firmware v3.3 solo lo limpia el operador).")
+        if hw.fault and not b.estado_limpio("arranque"):
+            pass
+        elif hw.fault:
             b.registrar("arranque", False, hw.fault)
         else:
+            fbv = ((b.tel().get("fb") or {}).get("vel") or {}).get("edad", -1)
+            if fbv is None or fbv < 0 or fbv > 1000:
+                print(f"\n\n    AVISO: el nodo del TREN MOTRIZ no responde (fb.vel edad {fbv} ms): con el\n"
+                      "    acelerador NO se va a mover. Revisa su alimentación y su conexión CAN.")
+            rcv = (b.tel().get("rc") or {}).get("vel", 0)
+            if rcv:
+                print(f"\n    AVISO: el acelerador del CONTROL no está en cero (rc.vel={rcv}). En SERIAL se ignora,\n"
+                      "    pero si el Feather vuelve a modo RC el carro aceleraría: bájalo a cero.")
             b.prueba_freno()
             b.prueba_acelerador()
             b.prueba_interlock()

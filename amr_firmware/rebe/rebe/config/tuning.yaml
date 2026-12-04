@@ -7,7 +7,12 @@ planner:
   r_safe: 0.5              # SAFETY RADIUS [m]
   k_sigma: 2.0
   r_safe_cone: 0.3         # safety radius around cones [m]
-  d_pref: 0.0              # PENDING preferred lane offset from corridor centerline
+  d_pref: 0.0              # solo se usa si two_lanes: false
+  two_lanes: true          # carril derecho = centro - ancho/4; rebase al centro del carril izquierdo
+  road_width: 16.5         # ancho total, ambos carriles [m]
+  epsi_lc_max: 0.35        # rumbo máximo del cambio de carril [rad] (20 grados)
+  return_margin: 2.0       # regresar al carril derecho 2 m después de rebasar el obstáculo
+  evade_left_only: true    # rebasar solo cambiandose al carril izquierdo (no esquivar dentro del derecho)
   m_stop: 1.0
   t_clear: 2.0
 

@@ -27,7 +27,7 @@ mapping:
   steer_c0: 55.0           # firmware straight-ahead point
   steer_k_left: -122.2     # PENDING [%/rad]
   steer_k_right: -100.0    # PENDING [%/rad]
-  throttle_t0: 25.0        # PENDING
+  throttle_t0: 50.0        # PENDING
   throttle_kt: 20.0        # PENDING
   throttle_ktv: 10.0       # PENDING
   brake_b0: 40.0

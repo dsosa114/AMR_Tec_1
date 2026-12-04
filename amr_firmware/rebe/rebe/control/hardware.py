@@ -127,6 +127,12 @@ class InterpreterSerial(HardwareInterface):
         if self._thread is not None:
             self._thread.join(timeout=1.0)
         if self._ser is not None:
+            try:
+                # hand the mode back to the CH4 switch; a tripped watchdog stays latched
+                # (still SERIAL with CH4=-100), but the operator can now pick RC on the radio
+                self._write("MODE RADIO")
+            except Exception:
+                pass
             self._ser.close()
         self.link.close()
 

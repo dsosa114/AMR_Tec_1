@@ -515,7 +515,13 @@ def main():
                   f"Respuestas: {textos or 'ninguna'}.\nPon el CH4 del control en -100 (SERIAL) y vuelve a correr.")
             return
         banco.pedir("Volante al centro con freno puesto. Revisa que todo esté quieto y presiona Enter para empezar.")
-        if hw.fault:
+        banco.esperar(timeout=0.6)                 # deja que el monitor vea el estado del Feather
+        if hw.fault and "watchdog" in hw.fault:
+            print("\n\nEl watchdog del Feather quedó disparado de la sesión anterior: es lo normal al cerrar\n"
+                  "el programa (firmware v3.3 solo lo limpia el operador).")
+        if hw.fault and not banco.estado_limpio("arranque"):
+            pass
+        elif hw.fault:
             banco.registrar("arranque", False, hw.fault)
         elif a.calibrar_volante:
             puntos = [int(v) for v in a.puntos.split(",") if v.strip()]
