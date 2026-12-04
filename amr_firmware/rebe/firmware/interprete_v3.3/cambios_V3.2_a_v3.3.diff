@@ -1,0 +1,141 @@
+--- main_v32.cpp	2026-12-03 21:09:55.252194920 -0600
++++ interprete_v3.3/main.cpp	2026-12-03 21:09:55.285566649 -0600
+@@ -4,6 +4,19 @@
+  * Hardware: Adafruit Feather RP2040 CAN
+  * ================================================================
+  *
++ * v3.3 — Correcciones sobre v3.2 (mismo protocolo, la Jetson no cambia salvo clear_fault):
++ *         - Entrar a SERIAL ya NO suelta el freno: freno 100, motor 0, marcha
++ *           BAJA y reversa 0 hasta que llegue el primer comando (antes se
++ *           copiaban freno 0 / marcha / reversa del control).
++ *         - El watchdog disparado se limpia SOLO con "WD 0" (o "WD CLEAR").
++ *           Antes "210 0" lo limpiaba, y la PC manda "210 0" al abrir el
++ *           puerto: reiniciar el programa limpiaba el disparo sin que nadie
++ *           lo decidiera. Ahora lo limpia el operador (clear_fault de la Jetson).
++ *         - Al dispararse el watchdog o perderse el radio en SERIAL se borra el
++ *           último comando (motor 0, freno 100): al volver, el carro sigue
++ *           frenado hasta que la PC mande comandos nuevos.
++ *         - Telemetría: "fw":"3.3" para que la Jetson sepa qué firmware corre.
++ *
+  * v3.2 — Seguridad en modo SERIAL (Fase 2):
+  *         - WATCHDOG SERIAL: si en modo SERIAL no llega un comando de
+  *           movimiento (100/200/300/310/320/330) en SERIAL_WD_MS (250 ms),
+@@ -485,7 +498,9 @@
+   if (wdArmado && !wdDisparado && (now - wdUltimoCmd > SERIAL_WD_MS)) {
+     wdDisparado = true;
+     wdDisparos++;
+-    usbOut.println(F("WD disparado: sin comandos de la PC, emergencia motriz (limpiar con 210 0)"));
++    serialVel = 0;            // v3.3: al limpiar, nada se reanuda solo
++    serialFreno = 100;
++    usbOut.println(F("WD disparado: sin comandos de la PC, emergencia motriz (limpiar con WD 0)"));
+   }
+ }
+ 
+@@ -679,7 +694,14 @@
+     enable  = serialEnable;
+     if (radioVivo && !enableCh5) enable = 0;
+     // v3.2: radio perdido y watchdog también son emergencia motriz en SERIAL
+-    serialSinRadio = SERIAL_REQUIERE_RADIO && signalLost;
++    {
++      bool sinRadioAhora = SERIAL_REQUIERE_RADIO && signalLost;
++      if (sinRadioAhora && !serialSinRadio) {   // v3.3: al perder el radio se borra el comando
++        serialVel = 0;
++        serialFreno = 100;
++      }
++      serialSinRadio = sinRadioAhora;
++    }
+     hayEmergMotriz = serialEmergMotriz || !enable || wdDisparado || serialSinRadio;
+     hayEmergDir    = serialEmergDir;
+     if (freno > UMBRAL_FRENO_BLOQUEO) velCAN = 0;
+@@ -768,7 +790,7 @@
+   static char buf[2048];
+   JsonBuf j(buf, sizeof(buf));
+ 
+-  j.add("{\"t\":%lu,\"modo\":\"%s\",\"usb\":%d", now, modoTxt, modoUSB ? 1 : 0);
++  j.add("{\"t\":%lu,\"fw\":\"3.3\",\"modo\":\"%s\",\"usb\":%d", now, modoTxt, modoUSB ? 1 : 0);
+ 
+   // Radio (SBUS)
+   j.add(",\"radio\":{\"vivo\":%d,\"fs\":%d,\"edad\":%ld,\"ch\":[",
+@@ -1036,7 +1058,7 @@
+   display.setTextColor(SSD1306_WHITE);
+   display.setCursor(20, 12); display.print(F("AMR1 CTRL"));
+   display.setTextSize(1);
+-  display.setCursor(16, 34); display.print(F("Dashboard PRO v3.2"));
++  display.setCursor(16, 34); display.print(F("Dashboard PRO v3.3"));
+   display.setCursor(8, 48);  display.print(F("CH4: -100/0/+100"));
+   display.display();
+ }
+@@ -1052,16 +1074,16 @@
+ void entrarModoSerial() {
+   mutex_enter_blocking(&vehicleMutex);
+   serialDir      = vehicle.valorDir;
+-  serialReversa  = vehicle.valorReversa;
+-  serialHighGear = vehicle.highGear;
+   serialEnable   = vehicle.valorEnable;
+   mutex_exit(&vehicleMutex);
++  serialReversa  = 0;        // v3.3: nunca hereda reversa ni marcha alta del control
++  serialHighGear = false;
+   serialVel = 0;
+-  serialFreno = 0;
++  serialFreno = 100;         // v3.3: frenado hasta el primer comando (antes 0)
+   serialEmergMotriz = false;
+   serialEmergDir = false;
+   wdArmado = false;          // v3.2: se rearma con el primer comando de movimiento
+-  modoCtrl = MODO_SERIAL;    //       (un disparo previo sigue enganchado hasta 210 0)
++  modoCtrl = MODO_SERIAL;    //       (un disparo previo sigue enganchado hasta WD 0)
+   sincronizarAliasModo();
+ }
+ 
+@@ -1127,7 +1149,7 @@
+     usbOut.println(F("300 VEL  310 EN   320 REV  330 HG"));
+     usbOut.println(F("MODE SERIAL | MODE RC | MODE AUTO | MODE RADIO"));
+     usbOut.println(F("TEL ON | TEL OFF | TEL <ms> | RAW ON | RAW OFF | STATUS"));
+-    usbOut.println(F("SERIAL: watchdog 250 ms (limpiar con 210 0), radio perdido = emergencia"));
++    usbOut.println(F("SERIAL: watchdog 250 ms (limpiar con WD 0), radio perdido = emergencia"));
+     return;
+   }
+ 
+@@ -1149,6 +1171,18 @@
+   if (s == "RAW OFF") { rawOn = false; usbOut.println(F("OK RAW OFF")); return; }
+   if (s == "STATUS")  { statusPedido = true; return; }
+ 
++  // ── v3.3: limpiar el watchdog serial (solo por decisión del operador) ──
++  if (s == "WD 0" || s == "WD CLEAR") {
++    if (wdDisparado) {
++      wdDisparado = false;
++      wdUltimoCmd = millis();
++      usbOut.println(F("OK WD limpiado"));
++    } else {
++      usbOut.println(F("OK WD sin disparo"));
++    }
++    return;
++  }
++
+   int sp = s.indexOf(' ');
+   if (sp < 0) {
+     usbOut.println(F("ERR formato: ID valor   (ej: 100 50)"));
+@@ -1165,14 +1199,7 @@
+   switch (id) {
+     case 0x100: serialDir = constrain(val, 0, 100); break;
+     case 0x200: serialFreno = constrain(val, 0, 100); break;
+-    case 0x210:
+-      serialEmergMotriz = (val != 0);
+-      if (val == 0 && wdDisparado) {   // v3.2: única forma de limpiar el watchdog
+-        wdDisparado = false;
+-        wdUltimoCmd = millis();
+-        usbOut.println(F("OK WD limpiado"));
+-      }
+-      break;
++    case 0x210: serialEmergMotriz = (val != 0); break;   // v3.3: ya no limpia el watchdog
+     case 0x211: serialEmergDir = (val != 0); break;
+     case 0x300: serialVel = constrain(val, 0, 100); break;
+     case 0x310: serialEnable = (val != 0) ? 1 : 0; break;
+@@ -1268,7 +1295,7 @@
+ 
+   if (mcp.begin(CAN_BAUDRATE)) canOK = true;
+ 
+-  usbOut.println(F("AMR1 interprete_can v3.2 (telemetria USB + sensores + watchdog serial)"));
++  usbOut.println(F("AMR1 interprete_can v3.3 (telemetria USB + sensores + watchdog serial)"));
+   usbOut.println(F("CH3=deadman  CH4=-100 SERIAL / 0 RC / +100 AUTO  CH5=enable"));
+   usbOut.println(F("HELP | MODE SERIAL | MODE RC | MODE AUTO | MODE RADIO"));
+   usbOut.println(F("TEL ON | TEL OFF | TEL <ms> | RAW ON | RAW OFF | STATUS"));

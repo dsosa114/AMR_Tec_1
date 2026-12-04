@@ -70,7 +70,7 @@ print(f"modo={last.get('modo')}  radio vivo={last.get('radio', {}).get('vivo')} 
 print(f"tx={last.get('tx')}")
 print(f"fb.dir={fb.get('dir')}  fb.brk={fb.get('brk')}")
 if "wd" in last:
-    print(f"firmware v3.2+: wd={last['wd']} sinRadio={last.get('sinRadio')}")
+    print(f"firmware v{last.get('fw', '3.2')}: wd={last['wd']} sinRadio={last.get('sinRadio')}")
 else:
     print("firmware SIN watchdog serial (v3.1 o anterior)")
 for ln in otras[:5]:

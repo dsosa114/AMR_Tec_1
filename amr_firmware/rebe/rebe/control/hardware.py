@@ -4,7 +4,7 @@ the Interpreter's text protocol, CAN IDs or percent commands.
 
 InterpreterSerial talks to the Interpreter node (Feather RP2040 CAN, firmware
 v2.9) over USB serial in MODE SERIAL, one "ID value" line per field:
-    100 <steer %>   200 <brake %>   300 <throttle %>   310 <enable>   320 <reverse>
+    100 <steer %>   200 <brake %>   300 <throttle %>   310 <enable>   320 <reverse>   330 <high gear>
     210 <emergency motriz>          211 <emergency steering>
 
 FIRMWARE GAP (until the Interpreter gets a serial watchdog): the Interpreter
@@ -146,6 +146,7 @@ class InterpreterSerial(HardwareInterface):
             self.link.reset()
             try:
                 self._write("210 0")
+                self._write("WD 0")           # firmware v3.3+: only this clears a tripped watchdog
             except Exception as exc:          # USB gone: the fault stays
                 self.fault = f"serial error: {exc}"
 
@@ -197,6 +198,7 @@ class InterpreterSerial(HardwareInterface):
             self._write(f"300 {int(c.throttle_pct)}")
             self._write(f"310 {int(c.enable)}")
             self._write("320 0")                  # forward only
+            self._write("330 0")                  # LOW gear: MODE SERIAL copies the RC switch (often high)
             if emergency:
                 self._write("210 1")
         except Exception as exc:                  # serial failure -> nothing else we can do

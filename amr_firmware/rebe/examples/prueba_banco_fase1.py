@@ -159,7 +159,7 @@ def verificar(puerto: str, segundos: float = 3.0):
         c.add("CH4 del control en SERIAL (-100)", ch4 <= -50,
               f"CH4={ch4:+d} — en 0 (RC) el Feather puede regresar a RC; ponlo en -100", critico=False)
     if "wd" in last:
-        c.add("Firmware", True, "v3.2+ con watchdog serial", critico=False)
+        c.add("Firmware", True, f"v{last.get('fw', '3.2')} con watchdog serial", critico=False)
     else:
         c.add("Firmware", True, "v3.1 sin watchdog: en la prueba de USB el Feather seguirá con el último comando",
               critico=False)
