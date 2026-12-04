@@ -25,7 +25,7 @@ from .types import CONE, CameraDetection
 @dataclass
 class ZedParams:
     hfov: float = math.radians(110.0)    # horizontal field of view
-    max_depth: float = 20.0              # [m]
+    max_depth: float = 15.0              # [m]
     min_depth: float = 0.3               # [m]
     depth_rel_error: float = 0.03        # PENDING (depends on resolution / depth mode)
 

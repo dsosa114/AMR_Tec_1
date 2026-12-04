@@ -93,11 +93,26 @@ import prueba_sombra as ps                                                    # 
 import prueba_sombra_rc as psrc                                               # noqa: E402
 from rebe.control import MasterController                                    # noqa: E402
 from rebe.control.hardware import HardwareInterface, InterpreterSerial       # noqa: E402
-from rebe.control.heartbeat import HeartbeatMonitor                          # noqa: E402
 from rebe.control.link_monitor import LinkParams                             # noqa: E402
 from rebe.control.mapping import ActuatorMapper                              # noqa: E402
 from rebe.frenet import D, DELTA, EPSI, S, V, vehicle_local_pose, wrap_angle  # noqa: E402
 from rebe.perception import CONE, OBSTACLE                                   # noqa: E402
+
+
+class Latido:
+    """Edad del último barrido del LiDAR; el Master frena si .stale() (igual que HeartbeatMonitor)."""
+    def __init__(self, timeout_s):
+        self.timeout_s, self.last = timeout_s, None
+
+    def feed(self, seq=None):
+        self.last = time.monotonic()
+
+    def age(self):
+        return None if self.last is None else time.monotonic() - self.last
+
+    def stale(self):
+        a = self.age()
+        return a is None or a > self.timeout_s
 
 
 # =============================================================================
@@ -195,12 +210,13 @@ def telemetria(hw):
 class MundoSimulado(HardwareInterface):
     def __init__(self, P, escenario):
         from rebe.sim import SimConfig, VehicleSim, WorldObject, cone_corridor
-        half = 0.5 * P.planner.road_width if P.planner.road_width > 0 else 3.5
+        rw = getattr(P.planner, "road_width", 0.0)
+        half = 0.5 * rw if rw > 0 else 3.5
         objs = cone_corridor(half_width=half, x_from=-6.0, x_to=160.0, spacing=3.0)
         if escenario == "rebase":
             objs.append(WorldObject(35.0, -0.25 * 2 * half, 0.4, OBSTACLE))
         cfg = SimConfig(lidar_fov_half_angle=math.pi, lidar_range=20.0, fov_range=15.0)
-        y0 = -0.5 * half if P.planner.two_lanes else 0.0
+        y0 = -0.5 * half if getattr(P.planner, "two_lanes", False) else 0.0
         self.sim = VehicleSim(P, objs, (0.0, y0, 0.0), cfg)
         self.P = P
         self.lock = threading.Lock()
@@ -311,7 +327,7 @@ class Sesion:
         cam_ext, lid_ext, _ = psrc.extrinsecos()
         master.fusion.cam, master.fusion.lid = cam_ext, lid_ext
         master.fusion.p.max_dt = psrc.MAX_DT_CAMARA_LIDAR
-        self.hb = HeartbeatMonitor(TIMEOUT_LIDAR_S)
+        self.hb = Latido(TIMEOUT_LIDAR_S)
         self.salida = salida
         salida.mkdir(parents=True, exist_ok=True)
         self.raw = open(salida / "raw.jsonl", "w")
@@ -325,13 +341,15 @@ class Sesion:
         self._ts_sens = None
         self._t_tel = None
         self.v_enc = 0.0
+        self.v_vo = 0.0
         self.pulsos_vistos = set()
         self.cal = {}
         self.usar_heading = ps.USAR_HEADING_IMU
         self._cam_ultimo = None
         self.t_cam = -math.inf
         self.t_lidar = -math.inf
-        self.tasas = {k: deque(maxlen=200) for k in ("lidar", "camara", "sensores", "control")}
+        self.tasas = {k: deque(maxlen=200) for k in ("lidar", "camara", "sensores", "control", "vo")}
+        self.usar_encoder = True          # False (--sin-encoder): la velocidad viene de la odometría visual
         self.n_conos_lidar = 0
         self.odometro = 0.0
         self.pasos_ms = deque(maxlen=600)
@@ -374,11 +392,14 @@ class Sesion:
             if dt > 0:
                 self.v_enc = (ps.SIGNO_ENCODER * (p - self._enc_prev[0]) * 2 * math.pi * ps.RADIO_RUEDA
                               / (ps.PULSOS_POR_REV * ps.RELACION_ENGRANES) / dt)
-                m.on_encoder(self.v_enc, tm)
+                if self.usar_encoder:
+                    m.on_encoder(self.v_enc, tm)
         self._enc_prev = (p, ts)
         m.on_gyro(ps.SIGNO_GYRO_Z * math.radians(float(d["gz"])), tm)
         if self.usar_heading and self.cal.get("mag", 0) >= 2:
             m.on_imu_heading(float(wrap_angle(ps.SIGNO_YAW * math.radians(float(d["yaw"])))), tm)
+        if not self.usar_encoder:
+            return tel
         if abs(self.v_enc) < 0.01:
             self._t_quieto = t if self._t_quieto is None else self._t_quieto
             if t - self._t_quieto > 0.5:
@@ -399,6 +420,11 @@ class Sesion:
             self._cam_ultimo = (tc, cam)
             if "vo" in datos:
                 m.on_visual_odometry(float(datos["vo"]["v"]), float(datos["vo"]["w"]), tc)
+        elif src == "vo":                                # odometría visual de la ZED (tópico odom)
+            self._raw(t, "vo", datos)
+            self.tasas["vo"].append(t)
+            self.v_vo = float(datos["v"])
+            m.on_visual_odometry(float(datos["v"]), float(datos["w"]), max(t, m.ekf.t))
         elif src == "lidar":
             self._raw(t, "lidar", datos)
             self.tasas["lidar"].append(t)
@@ -504,12 +530,20 @@ def verificar(ses, modo, args, ahora):
     r.append(("Placa de sensores (encoder + IMU)",
               es is not None and 0 <= es <= 300 and ses.tasa("sensores", ahora) > 5,
               f"edad {s.get('edad')} ms, {ses.tasa('sensores', ahora):.0f} Hz", True))
-    enc_ok = len(ses.pulsos_vistos) > 1 or (s.get("pulsos", 0) or 0) != 0
-    r.append(("Encoder ha contado", enc_ok or modo == "simulacion",
-              f"pulsos={s.get('pulsos')}" + ("" if enc_ok else
-                                             " (nunca ha contado: empuja el auto unos cm para probar)"), real))
-    if real:
-        r.append(("Auto quieto", abs(ses.v_enc) < 0.05, f"v encoder {ses.v_enc:+.2f} m/s", True))
+    if ses.usar_encoder:
+        enc_ok = len(ses.pulsos_vistos) > 1 or (s.get("pulsos", 0) or 0) != 0
+        r.append(("Encoder ha contado", enc_ok or modo == "simulacion",
+                  f"pulsos={s.get('pulsos')}" + ("" if enc_ok else
+                                                 " (nunca ha contado: empuja el auto unos cm para probar)"), real))
+        if real:
+            r.append(("Auto quieto", abs(ses.v_enc) < 0.05, f"v encoder {ses.v_enc:+.2f} m/s", True))
+    else:
+        fv = ses.tasa("vo", ahora)
+        r.append(("Encoder", True, "ignorado (--sin-encoder): velocidad = odometría visual de la ZED", False))
+        r.append(("Odometría visual ZED", fv >= 5, f"{fv:.1f} Hz (sin encoder es la única medida de velocidad)",
+                  real))
+        if real:
+            r.append(("Auto quieto", abs(ses.v_vo) < 0.05, f"v odometría visual {ses.v_vo:+.2f} m/s", True))
     cal = ses.cal or (s.get("cal") or {})
     r.append(("IMU giroscopio calibrado", cal.get("gyr", 0) >= 2, f"cal {cal}", False))
     r.append(("IMU rumbo (magnetómetro)", True,
@@ -605,14 +639,55 @@ def hilo_teclado(cola_tecla, alto):
 
 
 def iniciar_emisor(args, salida):
-    if args.sin_camara or args.emisor_externo or args.modo == "simulacion":
+    if getattr(args, "sin_camara", False) or getattr(args, "emisor_externo", False) or args.modo == "simulacion":
         return None
-    cmd = [sys.executable, str(AQUI / "jetson_vision_emisor.py"), "--destino", "127.0.0.1"]
-    if args.monitor:
-        cmd += ["--miniatura", args.monitor]
+    emisor = AQUI / "jetson_vision_emisor.py"
+    cmd = [sys.executable, str(emisor), "--destino", "127.0.0.1"]
+    if args.monitor and "--miniatura" in emisor.read_text(encoding="utf-8", errors="ignore"):
+        cmd += ["--miniatura", args.monitor]      # solo si el emisor ya tiene esa opción
     log = open(salida / "emisor.log", "w")
     print("Arrancando emisor de visión:", " ".join(cmd))
     return subprocess.Popen(cmd, stdout=log, stderr=subprocess.STDOUT)
+
+
+# =============================================================================
+# Fuentes de percepción (este programa: VLP-16 directo + emisor UDP, o simulación).
+# nodo_autonomo67.py define otra fuente (tópicos ROS 2) y reutiliza todo lo demás.
+# =============================================================================
+class FuenteLocal:
+    nombre = "local"
+
+    def argumentos(self, ap):
+        ap.add_argument("--sin-camara", action="store_true")
+        ap.add_argument("--emisor-externo", action="store_true")
+        ap.add_argument("--escenario", choices=["rebase", "recto"], default="rebase")
+
+    def iniciar(self, args, P, hw, cola, teclas, t0, alto, salida):
+        if args.modo == "simulacion":
+            hilos = [threading.Thread(target=hilo_sim_percepcion, args=(cola, t0, alto, hw, not args.sin_camara),
+                                      daemon=True)]
+        else:
+            hilos = [threading.Thread(target=psrc.hilo_velodyne, args=(cola, t0, alto, psrc.filtro_nube(P)),
+                                      daemon=True)]
+            if not args.sin_camara:
+                hilos.append(threading.Thread(target=psrc.hilo_udp,
+                                              args=(cola, t0, alto, PUERTO_CAMARA, "camara"), daemon=True))
+        self.emisor = iniciar_emisor(args, salida)
+        for h in hilos:
+            h.start()
+
+    def espera_verificacion(self, args):
+        return VERIFICACION_S + (8.0 if self.emisor is not None else 0.0)    # la ZED tarda en abrir
+
+    def listo(self, ses, ahora):
+        return True
+
+    def publicar(self, ses, st, ahora, extra):
+        pass
+
+    def detener(self):
+        if self.emisor is not None:
+            self.emisor.terminate()
 
 
 # =============================================================================
@@ -620,6 +695,10 @@ def iniciar_emisor(args, salida):
 # =============================================================================
 def construir(args):
     P = ps.construir_parametros()
+    # construir_parametros() fija los mapas de actuadores con constantes de prueba_sombra.py;
+    # aquí mandan los de rebe/config/vehicle.yaml (ahí está throttle_t0 = 45 medido en banco)
+    from rebe.config import load_default_params
+    P.mapping = load_default_params().mapping
     P.hardware.port = args.puerto
     P.hardware.deadline = DEADLINE_HW_S
     if args.v_crucero is not None:
@@ -635,20 +714,21 @@ def construir(args):
     return P
 
 
-def main():
+def main(fuente=None, modos=("simulacion", "sombra", "real"), monitor_defecto=IP_MONITOR):
+    fuente = fuente or FuenteLocal()
     ap = argparse.ArgumentParser(description="AMR TEC 1 — programa autónomo de un solo comando")
-    ap.add_argument("--modo", choices=["simulacion", "sombra", "real"], required=True)
+    ap.add_argument("--modo", choices=list(modos), required=True)
     ap.add_argument("--puerto", default=PUERTO_FEATHER)
-    ap.add_argument("--monitor", default=IP_MONITOR, help="IP de la laptop ('' = no mandar)")
+    ap.add_argument("--monitor", default=monitor_defecto, help="IP de la laptop ('' = no mandar)")
     ap.add_argument("--duracion", type=float, default=600.0)
     ap.add_argument("--distancia", type=float, default=0.0, help="detenerse tras recorrer esto [m] (0 = sin límite)")
     ap.add_argument("--v-crucero", type=float, default=None)
-    ap.add_argument("--sin-camara", action="store_true")
-    ap.add_argument("--emisor-externo", action="store_true")
-    ap.add_argument("--escenario", choices=["rebase", "recto"], default="rebase")
+    ap.add_argument("--sin-encoder", action="store_true",
+                    help="ignorar el encoder: la velocidad sale de la odometría visual de la ZED")
     ap.add_argument("--sin-watchdog-acepto", action="store_true")
     ap.add_argument("--forzar", action="store_true", help="arrancar aunque haya FALLAS no de seguridad")
     ap.add_argument("--auto-arranque", action="store_true", help="(simulación/pruebas) no pedir ARRANCAR")
+    fuente.argumentos(ap)
     args = ap.parse_args()
 
     modo = args.modo
@@ -656,7 +736,7 @@ def main():
     P = construir(args)
     salida = Path(CARPETA_SALIDA) / f"{datetime.now():%Y%m%d_%H%M%S}_{modo}"
     salida.mkdir(parents=True, exist_ok=True)
-    print(__doc__.split("MODOS")[0])
+    print(getattr(fuente, "cabecera", None) or __doc__.split("MODOS")[0])
     print(f" Modo: {modo.upper()}   cámara: {'sí' if con_camara else 'no'}   v_crucero: {P.planner.v_cruise} m/s"
           f"   salida: {salida}")
 
@@ -674,22 +754,12 @@ def main():
     if modo == "sombra":
         master.zupt_on_hold = False
     ses = Sesion(P, master, hw, salida, modo, con_camara)
+    ses.usar_encoder = not args.sin_encoder
     master.heartbeat = ses.hb
 
     cola, alto, t0 = queue.Queue(), threading.Event(), time.monotonic()
-    hilos = []
-    if modo == "simulacion":
-        hilos.append(threading.Thread(target=hilo_sim_percepcion, args=(cola, t0, alto, hw, con_camara), daemon=True))
-    else:
-        hilos.append(threading.Thread(target=psrc.hilo_velodyne, args=(cola, t0, alto, psrc.filtro_nube(P)),
-                                      daemon=True))
-        if con_camara:
-            hilos.append(threading.Thread(target=psrc.hilo_udp, args=(cola, t0, alto, PUERTO_CAMARA, "camara"),
-                                          daemon=True))
-    emisor = iniciar_emisor(args, salida)
-    for h in hilos:
-        h.start()
     teclas = queue.Queue()
+    fuente.iniciar(args, P, hw, cola, teclas, t0, alto, salida)
     threading.Thread(target=hilo_teclado, args=(teclas, alto), daemon=True).start()
     mon = Monitor(args.monitor or None)
 
@@ -705,14 +775,20 @@ def main():
                 ses.evento(t, src, datos)
 
     # ---------------- 1) verificación previa (sin mover nada)
-    espera = VERIFICACION_S + (8.0 if emisor is not None else 0.0)    # la ZED tarda en abrir
-    print(f"\nRecolectando datos {espera:.0f} s para la verificación ...")
+    espera = fuente.espera_verificacion(args)
+    print(f"\nRecolectando datos para la verificación (hasta {espera:.0f} s) ...")
     t_fin = time.monotonic() + espera
+    t_listo = None
     while time.monotonic() < t_fin:
         ahora = time.monotonic() - t0
         ses.leer_feather(ahora)
         procesar()
         mon.enviar(ses, None, ahora, {"verificacion": True})
+        fuente.publicar(ses, None, ahora, {"verificacion": True})
+        if fuente.listo(ses, ahora):                     # sensores llegando: VERIFICACION_S más y listo
+            t_listo = t_listo or time.monotonic()
+            if time.monotonic() - t_listo >= VERIFICACION_S:
+                break
         time.sleep(0.02)
     res = verificar(ses, modo, args, time.monotonic() - t0)
     ok = imprimir_verificacion(res)
@@ -722,8 +798,7 @@ def main():
     if not ok and (fallas_seg or not args.forzar):
         print("No se arranca. Corrige las FALLAS" + ("" if fallas_seg else " o usa --forzar") + ".")
         alto.set()
-        if emisor is not None:
-            emisor.terminate()
+        fuente.detener()
         hw.close()
         ses.cerrar({"arranque": False, "verificacion": res})
         return
@@ -739,8 +814,7 @@ def main():
         if resp != "arrancar":
             print("Cancelado.")
             alto.set()
-            if emisor is not None:
-                emisor.terminate()
+            fuente.detener()
             hw.close()
             ses.cerrar({"arranque": False, "cancelado": True})
             return
@@ -812,6 +886,7 @@ def main():
                 else:
                     main._falla_avisada = False
             mon.enviar(ses, st, ahora, {"parando": parando})
+            fuente.publicar(ses, st, ahora, {"parando": parando})
             if ahora - t_pant >= 1.0 and st is not None:
                 t_pant = ahora
                 c = ultimo_cmd or st.cmd
@@ -833,8 +908,7 @@ def main():
         if motivo_fin in ("ctrl_c", "salida_inmediata"):
             hw.emergency_stop()
         alto.set()
-        if emisor is not None:
-            emisor.terminate()
+        fuente.detener()
         time.sleep(0.2)
         hw.close()                                         # real: paro + MODE RADIO
         resumen = ses.cerrar({"motivo_fin": motivo_fin, "duracion_s": round(time.monotonic() - t0 - t_inicio, 1),
