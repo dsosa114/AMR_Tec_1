@@ -1,0 +1,41 @@
+# AMR Tec 1 - editable geometry. Units: meters and radians.
+# Edit, save and relaunch (with --symlink-install no rebuild is needed).
+#
+# Frames:  base_link -> chassis_link -> sensor_mount_link -> velodyne_base_link -> velodyne
+#                                                          -> zed2i_camera_link
+# x forward, y left, z up.
+
+# Where base_link is: 'center' (ground under the chassis center)
+#                  or 'rear_axle' (ground under the rear axle center)
+base_link_reference: center
+
+# Mount position on the chassis, measured FROM THE CENTER OF THE FRONT TOP EDGE of the chassis
+# (the point where the top surface meets the front face, at y = 0) TO the mount origin.
+# Mount origin = center of the mount's bottom plate (the face that touches the chassis).
+# TODO: measure when the mount is fixed on the car.
+sensor_mount:
+  x: -0.15     # negative = behind the front edge
+  y: 0.0
+  z: 0.0       # 0 = sitting on the top surface
+  roll: 0.0
+  pitch: 0.0
+  yaw: 0.0
+
+# Sensors relative to the mount origin (measure now with the sensors fixed on the mount).
+# LiDAR: to the CENTER OF THE BOTTOM of the VLP-16 (the 0.0377 m to its measurement origin is added in the URDF).
+lidar_in_mount:
+  x: 0.0
+  y: 0.0
+  z: 0.12  ## This can be adjusted later
+  roll: 0.0
+  pitch: 0.0
+  yaw: 0.0
+
+# ZED 2i: to the 1/4" screw hole on the bottom of the camera (= zed2i_camera_link).
+zed_in_mount:
+  x: 0.11
+  y: 0.0
+  z: 0.086      ### Can be adjusted later
+  roll: -0.0052
+  pitch: 0.1343   # positive = tilted down, el angulo es considerando un montaje alineado si no igual agregar el angulo.
+  yaw: 0.0

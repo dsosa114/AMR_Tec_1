@@ -1,0 +1,20 @@
+# AMR Tec 1 - ZED 2i settings (Task 3, sensor bringup)
+# Loaded by sensors_view.launch.py through zed_wrapper's `ros_params_override_path`.
+# Applied after the stock zed_wrapper/config/common_stereo.yaml and zed2i.yaml,
+# so only the values that differ from the Stereolabs defaults are listed here.
+/**:
+    ros__parameters:
+        general:
+            grab_resolution: 'HD720'       # stock: HD1080 - lower GPU/USB load on the Jetson
+            pub_downscale_factor: 1.0      # stock: 2.0   - publish images at full grab resolution
+
+        depth:
+            point_cloud_res: 'REDUCED'     # stock: COMPACT - half-resolution cloud, less bandwidth
+            depth_confidence: 70           # stock: 95  - drop low-confidence depth (less noise)
+            depth_texture_conf: 90         # stock: 100 - drop depth on textureless surfaces
+
+        pos_tracking:
+            pos_tracking_mode: 'GEN_2'     # stock: GEN_3
+            area_memory: false             # stock: true - no loop closure (odometry only)
+            reset_odom_with_loop_closure: false   # stock: true
+            publish_3d_landmarks: false    # stock: true - less bandwidth

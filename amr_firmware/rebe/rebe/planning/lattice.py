@@ -7,6 +7,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 
 import numpy as np
+_trapz = getattr(np, "trapezoid", None) or np.trapz  # NumPy 2 y 1.x, this line was added via ROS in order for both pytest to pass
 
 from ..config import PlannerParams, VehicleParams
 from ..frenet import D, DELTA, EPSI, S, ReferencePath, FrameShift, frenet_to_body
@@ -174,7 +175,7 @@ class LatticePlanner:
         c.rate_ok = bool(np.max(np.abs(dk)) * veh.wheelbase * v_plan <= veh.delta_rate_max)
         # jerk integral over the transition (sampled)
         _, _, _, d3 = prof.eval(s)
-        c.cost_terms["jerk"] = float(np.trapezoid(d3**2, s))
+        c.cost_terms["jerk"] = float(_trapz(d3**2, s))
         c.cost_terms["kappa"] = float(np.max(np.abs(kap)))
         return c
 

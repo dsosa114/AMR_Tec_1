@@ -26,15 +26,18 @@ JoystickController::JoystickController(const double timer_period)
   user_command_publisher_ = create_publisher<geometry_msgs::msg::Vector3Stamped>(publish_topic_, 1);
 
   // Timer to periodically publish the desired angle and velocity
-  timer_ = create_wall_timer(std::chrono::duration<double>(timer_period),
-                             std::bind(&JoystickController::timer_callback, this));
+  timer_ = create_wall_timer(
+    std::chrono::duration<double>(timer_period),
+    std::bind(&JoystickController::timer_callback, this));
 }
 
 void JoystickController::listener_callback(const sensor_msgs::msg::Joy::SharedPtr msg)
 {
   if (msg->buttons[4] == 1) {
     // Set the desired angle and desired velocity based on the joystick's axis
-    steering_angle_ = std::clamp(msg->axes[0] * max_steering_angle_, -max_steering_angle_, max_steering_angle_);
+    steering_angle_ = std::clamp(
+      msg->axes[0] * max_steering_angle_, -max_steering_angle_,
+      max_steering_angle_);
     if (msg->buttons[5] == 1) {
       velocity_ = 0.15 * max_velocity_;
     } else {

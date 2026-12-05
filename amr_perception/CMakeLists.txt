@@ -8,9 +8,11 @@ endif()
 find_package(ament_cmake REQUIRED)
 
 install(
-  DIRECTORY calibration config launch models
+  DIRECTORY calibration config launch models rviz
   DESTINATION share/${PROJECT_NAME}
 )
+
+install(PROGRAMS calibration/cloud_alignment_check.py DESTINATION lib/${PROJECT_NAME})
 
 if(BUILD_TESTING)
   find_package(ament_lint_auto REQUIRED)

@@ -14,51 +14,51 @@ public:
 
 private:
   /**
-   * @brief Calculates the steering angles for the left and right wheels using the 
+   * @brief Calculates the steering angles for the left and right wheels using the
    * Ackermann steering geometry.
-   * 
-   * @details This function computes the angles for the left and right front wheels based on the 
+   *
+   * @details This function computes the angles for the left and right front wheels based on the
    * input steering angle and the vehicle's dimensions:
    * - `wheelbase_` (distance between front and rear axles).
    * - `track_width_` (distance between the left and right wheels).
-   * 
+   *
    * @return A pair of left and right steering angles [rad].
    */
   std::pair<double, double> ackermann_steering_angle();
   // double ackermann_steering_angle();
 
   /**
-   * @brief Calculates the rear differential wheel velocities for a vehicle with a rear 
-   * differential axle, considering the steering angle and limiting the velocities to a maximum 
+   * @brief Calculates the rear differential wheel velocities for a vehicle with a rear
+   * differential axle, considering the steering angle and limiting the velocities to a maximum
    * allowable value.
-   * 
+   *
    * @details This function computes rear wheel velocities based on Ackermann steering geometry:
    * - Both wheels have the same velocity for straight-line motion.
    * - For turning, it computes individual wheel velocities based on the turning radius.
    * - If any wheel velocity exceeds the maximum velocity, both are scaled proportionally.
-   * 
+   *
    * @return A pair of left and right wheel velocities [m/s].
    */
   std::pair<double, double> rear_differential_velocity();
   // std::tuple<double, double, double> rear_differential_velocity();
   /**
    * @brief Periodically checks for timeout and publishes steering angles and wheel velocities.
-   * 
-   * @details This timer callback checks if a timeout has occurred since the last received 
-   * message for desired steering angle or velocity. If a timeout is detected, it resets 
-   * the wheel steering angles and angular velocities to zero. The function also 
+   *
+   * @details This timer callback checks if a timeout has occurred since the last received
+   * message for desired steering angle or velocity. If a timeout is detected, it resets
+   * the wheel steering angles and angular velocities to zero. The function also
    * publishes the current steering positions and wheel velocities to the appropriate topics.
    */
   void timer_callback();
 
   /**
    * @brief Callback function for receiving and handling desired user commands.
-   * 
-   * @details This callback updates the vehicle velocity and steering angele based on the input message and clamps 
-   * the values to the maximum allowable velocity and steering angle. The function calculates the wheel 
-   * velocities based on the rear differential model and updates the internal state 
+   *
+   * @details This callback updates the vehicle velocity and steering angele based on the input message and clamps
+   * the values to the maximum allowable velocity and steering angle. The function calculates the wheel
+   * velocities based on the rear differential model and updates the internal state
    * with the corresponding angular velocities of the wheels.
-   * 
+   *
    * @param msg A shared pointer to the incoming message containing the velocity [m/s] and steering_angle [rad].
    */
   void user_command_callback(const geometry_msgs::msg::Vector3Stamped::SharedPtr msg);
