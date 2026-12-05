@@ -420,6 +420,11 @@ class Sesion:
             self._cam_ultimo = (tc, cam)
             if "vo" in datos:
                 m.on_visual_odometry(float(datos["vo"]["v"]), float(datos["vo"]["w"]), tc)
+        elif src == "extrinsecos":                       # posición de sensores tomada del TF (URDF)
+            from rebe.frenet import Extrinsics
+            m.fusion.cam = Extrinsics(*datos["cam"])
+            m.fusion.lid = Extrinsics(*datos["lid"])
+            self._raw(t, "extrinsecos", datos)
         elif src == "vo":                                # odometría visual de la ZED (tópico odom)
             self._raw(t, "vo", datos)
             self.tasas["vo"].append(t)

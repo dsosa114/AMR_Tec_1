@@ -1,0 +1,42 @@
+<?xml version="1.0"?>
+<!-- Montaje de sensores: base rectangular + todas las medidas de posición [m, rad] -->
+<robot xmlns:xacro="http://www.ros.org/wiki/xacro">
+
+  <!-- Montaje respecto a base_link -->
+  <xacro:property name="mount_x" value="0.80"/>
+  <xacro:property name="mount_y" value="0.0"/>
+  <xacro:property name="mount_z" value="0.395"/>
+
+  <!-- VLP-16 respecto al montaje (a la base del sensor) -->
+  <xacro:property name="lidar_in_mount_x"     value="0.0"/>
+  <xacro:property name="lidar_in_mount_y"     value="0.0"/>
+  <xacro:property name="lidar_in_mount_z"     value="0.17"/>   <!-- se puede ajustar después -->
+  <xacro:property name="lidar_in_mount_roll"  value="0.0"/>
+  <xacro:property name="lidar_in_mount_pitch" value="0.0"/>
+  <xacro:property name="lidar_in_mount_yaw"   value="0.0"/>
+  <xacro:property name="vlp_origin_z"         value="0.0377"/> <!-- base -> centro óptico (hoja de datos) -->
+
+  <!-- ZED 2i respecto al montaje (orificio 1/4" inferior = zed2i_camera_link) -->
+  <xacro:property name="zed_in_mount_x"     value="0.11"/>
+  <xacro:property name="zed_in_mount_y"     value="0.0"/>
+  <xacro:property name="zed_in_mount_z"     value="0.145"/>    <!-- se puede ajustar después -->
+  <xacro:property name="zed_in_mount_roll"  value="-0.0052"/>
+  <xacro:property name="zed_in_mount_pitch" value="0.1343"/>   <!-- positivo = inclinada hacia abajo -->
+  <xacro:property name="zed_in_mount_yaw"   value="0.0"/>
+
+  <material name="mount_orange"><color rgba="0.95 0.55 0.10 1.0"/></material>
+
+  <link name="sensor_mount_link">
+    <visual>
+      <origin xyz="0 0 0.005" rpy="0 0 0"/>
+      <geometry><box size="0.25 0.20 0.01"/></geometry>
+      <material name="mount_orange"/>
+    </visual>
+  </link>
+  <joint name="sensor_mount_joint" type="fixed">
+    <parent link="base_link"/>
+    <child link="sensor_mount_link"/>
+    <origin xyz="${mount_x} ${mount_y} ${mount_z}" rpy="0 0 0"/>
+  </joint>
+
+</robot>

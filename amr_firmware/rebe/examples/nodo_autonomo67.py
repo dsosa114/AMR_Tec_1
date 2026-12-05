@@ -34,7 +34,9 @@ OPCIONES PROPIAS
     --sin-lanzar-sensores   sensors_view ya está corriendo en otra terminal
     --rviz                  abre RViz: la vista de amr_description (modelo del auto amr.urdf.xacro, TF)
                             + launch/autonomo67.rviz (nube, clusters, detecciones, plan, imagen)
-    --rviz-config RUTA      otra configuración base de RViz (por defecto: el .rviz de amr_description)
+    --rviz-config RUTA      unir además otra configuración de RViz (por defecto solo la de este programa)
+    --tf-lidar "LINK x y z yaw"   velodyne colgado del link de montaje del URDF (auto = Lidar-link)
+    --tf-zed   "LINK x y z yaw"   zed2i_camera_link colgado del link de montaje (auto = ZED_link)
     --rviz-fixed FRAME      forzar el Fixed Frame (por defecto base_link si existe en el URDF)
     --urdf-en-b             el URDF corre en la Jetson B por SSH (por defecto corre en ESTA Jetson,
                             con su copia de amr_description, igual que display.launch.py)
@@ -132,9 +134,11 @@ def imagen_profundidad(msg):
     raise ValueError(f"codificación de profundidad no soportada: {msg.encoding}")
 
 
-def detecciones_camara(bgr, prof, fx, cx, prof_max=getattr(jve, "PROFUNDIDAD_MAX", 20.0)):
+def detecciones_camara(bgr, prof, fx, cx, prof_max=getattr(jve, "PROFUNDIDAD_MAX", 20.0), fy=None, cy=None,
+                       pitch=0.0):
     """Cajas del detector de color -> [{bearing, label, confidence, range}] en el marco de la cámara
-    (x adelante, y izquierda). La profundidad de la ZED es la distancia a lo largo del eje óptico."""
+    nivelado (x adelante, y izquierda). La profundidad de la ZED es la distancia a lo largo del eje
+    óptico; con la cámara inclinada `pitch` (positivo = hacia abajo) se pasa al plano horizontal."""
     cajas = jve.detectar_por_color(bgr)
     sy, sx = prof.shape[0] / bgr.shape[0], prof.shape[1] / bgr.shape[1]
     dets = []
@@ -149,6 +153,9 @@ def detecciones_camara(bgr, prof, fx, cx, prof_max=getattr(jve, "PROFUNDIDAD_MAX
             continue
         zz = float(np.median(z))
         x, y = zz, -(u - cx) * zz / fx
+        if pitch and fy:
+            zc = -(0.5 * (y1 + y2) - cy) * zz / fy                     # arriba (+) en el marco de la cámara
+            x = math.cos(pitch) * x + math.sin(pitch) * zc             # distancia horizontal hacia adelante
         dets.append({"bearing": math.atan2(y, x), "label": c[4], "confidence": float(c[5]),
                      "range": math.hypot(x, y), "caja": i})
     return dets, cajas
@@ -188,7 +195,14 @@ def buscar_rviz_descripcion():
     cands = [c for c in sorted(d.rglob("*.rviz")) if _leer_rviz(c) is not None]
     if not cands:
         return None
-    pref = [c for c in cands if any(k in c.name.lower() for k in ("display", "amr", "urdf", "view"))]
+    # la que usa display.launch.py (se busca el nombre del .rviz dentro del launch)
+    import re
+    for lf in d.rglob("display*.launch.py"):
+        for nombre in re.findall(r"([\w\-]+\.rviz)", lf.read_text(errors="ignore")):
+            for c in cands:
+                if c.name == nombre:
+                    return c
+    pref = [c for c in cands if "display" in c.name.lower()]
     return (pref or cands)[0]
 
 
@@ -317,7 +331,10 @@ def armar_config_rviz(base_path, propia_path, fixed=None, urdf_raiz=None, frame_
     propia = _leer_rviz(propia_path) if Path(propia_path).is_file() else None
     if propia is None:
         propia = yaml.safe_load(RVIZ_PROPIO)              # copia interna de launch/autonomo67.rviz
-    base_path = Path(base_path).expanduser() if base_path else buscar_rviz_descripcion()
+    if base_path == "ninguna":
+        base_path = None
+    else:
+        base_path = Path(base_path).expanduser() if base_path else buscar_rviz_descripcion()
     base = _leer_rviz(base_path) if base_path is not None and Path(base_path).is_file() else None
     if base is not None:
         cfg = base
@@ -331,6 +348,12 @@ def armar_config_rviz(base_path, propia_path, fixed=None, urdf_raiz=None, frame_
             disp.append(d)
         if "rviz_default_plugins/RobotModel" not in clases:
             disp.insert(0, _display_robot())
+        wg = cfg.get("Window Geometry")
+        if isinstance(wg, dict):
+            wg.pop("QMainWindow State", None)            # el acomodo guardado escondía los paneles nuevos
+            for k in list(wg):
+                if isinstance(wg[k], dict) and "collapsed" in wg[k]:
+                    wg[k]["collapsed"] = False
         go = vm.setdefault("Global Options", {})
         if fixed:
             go["Fixed Frame"] = fixed
@@ -359,6 +382,15 @@ def armar_config_rviz(base_path, propia_path, fixed=None, urdf_raiz=None, frame_
     return cfg, origen
 
 
+def vacio_a_borrar(mk):
+    """RViz marca en rojo (error) un SPHERE/CUBE_LIST o LINE_STRIP sin puntos: en ese caso se
+    manda DELETE (borra lo anterior de ese marcador) en lugar de un marcador vacío."""
+    if not mk.points or (mk.type == 4 and len(mk.points) < 2):          # 4 = LINE_STRIP
+        mk.points = []
+        mk.action = 2                                                    # Marker.DELETE
+    return mk
+
+
 def enviar_miniatura(sock, ip, bgr, cajas, ancho=320):
     """JPEG chico con las cajas detectadas para monitor_laptop.py (UDP 5011). Solo para ver."""
     try:
@@ -385,8 +417,17 @@ class FuenteROS:
         ap.add_argument("--rviz", action="store_true")
         ap.add_argument("--ventana", action="store_true")
         ap.add_argument("--rviz-config", default="",
-                        help="RViz base (por defecto la de amr_description/rviz si existe)")
+                        help="RViz base: por defecto la de display.launch.py de amr_description; "
+                             "'ninguna' = solo la vista de este programa")
+        ap.add_argument("--extrinsecos", choices=["tf", "constantes"], default="tf",
+                        help="posición de cámara y LiDAR: del URDF por TF (defecto) o de prueba_sombra.py")
         ap.add_argument("--rviz-fixed", default="", help="forzar el Fixed Frame (por defecto base_link)")
+        ap.add_argument("--tf-lidar", default="auto 0 0 0 0",
+                        help='"LINK x y z yaw": velodyne colgado de ese link del URDF (auto = el link con '
+                             '"lidar"/"velodyne" en el nombre, p. ej. Lidar-link); "no" = no publicar')
+        ap.add_argument("--tf-zed", default="auto 0 0 0 0",
+                        help='"LINK x y z yaw": zed2i_camera_link colgado de ese link (auto = el link con '
+                             '"zed" en el nombre, p. ej. ZED_link); "no" = no publicar')
         ap.add_argument("--urdf-en-b", action="store_true",
                         help="correr el URDF en la Jetson B como antes (por defecto corre en esta Jetson)")
         ap.add_argument("--sensores-args", default="")
@@ -429,18 +470,25 @@ class FuenteROS:
             self._vigilar(self.lanzador, salida / "sensores.log", "sensors_view")
         if self.lanzador_urdf is not None:
             self._vigilar(self.lanzador_urdf, salida / "urdf.log", "amr_description (URDF)")
+            threading.Thread(target=self._cerrar_rviz_ajeno, daemon=True).start()
         try:
             import rclpy
         except ImportError:
             sys.exit("No se encontró rclpy: haga `source /opt/ros/humble/setup.bash` "
                      "y el setup.bash de su workspace antes de correr.")
         from rclpy.executors import SingleThreadedExecutor
-        rclpy.init()
+        try:                                     # Ctrl+C lo maneja este programa (paro controlado), no rclpy
+            from rclpy.signals import SignalHandlerOptions
+            rclpy.init(signal_handler_options=SignalHandlerOptions.NO)
+        except (ImportError, TypeError):
+            rclpy.init()
         self.rclpy = rclpy
         self.nodo = self._crear_nodo(P)
         self.ejecutor = SingleThreadedExecutor()
         self.ejecutor.add_node(self.nodo)
         threading.Thread(target=self._girar, daemon=True, name="ros-spin").start()
+        if getattr(args, "extrinsecos", "tf") == "tf":
+            threading.Thread(target=self._extrinsecos_desde_tf, daemon=True, name="tf-sensores").start()
         threading.Thread(target=self._trabajo_lidar, daemon=True, name="lidar").start()
         if not args.sin_camara:
             threading.Thread(target=self._trabajo_camara, daemon=True, name="camara").start()
@@ -456,10 +504,13 @@ class FuenteROS:
         from visualization_msgs.msg import MarkerArray
 
         nodo = Node("amr_autonomo67")
-        self.filtro = ca.psrc.filtro_nube(P)
+        self.P_ = P
+        self.ext_cam, self.ext_lid, self.altura_lidar = ca.psrc.extrinsecos()   # hasta que llegue el TF
+        self.filtro = self._crear_filtro()
         self.ultimo = {"nube": None, "img": None, "prof": None}
         self.ev_nube, self.ev_img = threading.Event(), threading.Event()
-        self.fx = self.cx = None
+        self.fx = self.cx = self.fy = self.cy = None
+        self.cam_pitch = 0.0
         self.vo_prev = None
         self._t_vo = 0.0
         self.mini = None
@@ -479,7 +530,7 @@ class FuenteROS:
             self.ultimo["prof"] = m
 
         def cb_info(m):
-            self.fx, self.cx = float(m.k[0]), float(m.k[2])
+            self.fx, self.cx, self.fy, self.cy = float(m.k[0]), float(m.k[2]), float(m.k[4]), float(m.k[5])
 
         def cb_odom(m):
             p = m.pose.pose
@@ -517,6 +568,7 @@ class FuenteROS:
                 print(f"URDF recibido: {len(links)} links, raíz = {raiz}, "
                       f"base_link {'sí' if 'base_link' in links else 'NO'}, "
                       f"base_footprint {'sí' if 'base_footprint' in links else 'NO'}")
+                self._unir_sensores_al_urdf(links)
         from rclpy.qos import DurabilityPolicy, QoSProfile
         nodo.create_subscription(String, "/robot_description", cb_urdf,
                                  QoSProfile(depth=1, durability=DurabilityPolicy.TRANSIENT_LOCAL))
@@ -528,6 +580,135 @@ class FuenteROS:
         self.ult_dets, self.ult_cajas, self.ult_clusters = [], [], []
         self._t_img = 0.0
         return nodo
+
+    def _unir_sensores_al_urdf(self, links):
+        """
+        Los sensores publican en SUS frames (velodyne, zed2i_camera_link) y el URDF tiene los links
+        de montaje (Lidar-link, ZED_link). Sin unirlos, RViz no puede dibujar la nube ni la cámara
+        en base_link ("No transform from [velodyne] to [base_link]"). Se publican dos TF fijos:
+            <link del LiDAR> -> velodyne            <link de la ZED> -> zed2i_camera_link
+        (identidad por defecto; si el link de montaje no está en el centro óptico, pasar el desfase
+        con --tf-lidar / --tf-zed).
+        """
+        def elegir(spec, claves):
+            p = spec.split()
+            if not p or p[0].lower() == "no":
+                return None
+            nombre = p[0]
+            if nombre == "auto":
+                cand = [l for l in links if any(k in l.lower() for k in claves)]
+                nombre = sorted(cand, key=len)[0] if cand else None
+            vals = [float(v) for v in (p[1:] + ["0", "0", "0", "0"])[:4]]
+            return (nombre, *vals) if nombre else None
+        pares = []
+        lid = elegir(self.args.tf_lidar, ("lidar", "velodyne"))
+        if lid and lid[0] != self.marco and self.marco not in links:          # el URDF ya lo trae: no duplicar
+            pares.append((lid, self.marco))
+        zed = elegir(self.args.tf_zed, ("zed",))
+        if zed and not zed[0].startswith("zed2i_") and "zed2i_camera_link" not in links:
+            pares.append((zed, "zed2i_camera_link"))
+        if not pares and self.marco in links and "zed2i_camera_link" in links:
+            print(f"El URDF ya une los sensores ({self.marco} y zed2i_camera_link): no se publica TF extra")
+            return
+        if not pares:
+            print("aviso: no se encontraron links de montaje (lidar/zed) en el URDF; usa --tf-lidar/--tf-zed")
+            return
+        try:
+            from geometry_msgs.msg import TransformStamped
+            from tf2_ros.static_transform_broadcaster import StaticTransformBroadcaster
+        except ImportError as e:
+            print("aviso: no se pudo publicar el TF fijo de los sensores:", e)
+            return
+        msgs = []
+        for (padre, x, y, z, yaw), hijo in pares:
+            t = TransformStamped()
+            t.header.stamp = self.nodo.get_clock().now().to_msg()
+            t.header.frame_id, t.child_frame_id = padre, hijo
+            t.transform.translation.x, t.transform.translation.y, t.transform.translation.z = x, y, z
+            t.transform.rotation.z, t.transform.rotation.w = math.sin(yaw / 2), math.cos(yaw / 2)
+            msgs.append(t)
+            print(f"TF fijo: {padre} -> {hijo}  (x={x} y={y} z={z} yaw={yaw})")
+        self.tf_fijo = StaticTransformBroadcaster(self.nodo)
+        self.tf_fijo.sendTransform(msgs)
+
+    def _cerrar_rviz_ajeno(self):
+        """Si display.launch.py abre su propio RViz (aunque se le pase rviz:=false), se cierra:
+        la única ventana de RViz debe ser la de autonomo67_completo.rviz."""
+        sid = self.lanzador_urdf.pid               # start_new_session: el pid es el id de sesión
+        fin = time.monotonic() + 40.0
+        while time.monotonic() < fin and not self.alto.is_set():
+            try:
+                out = subprocess.run(["ps", "-eo", "pid=,sid=,comm="], capture_output=True, text=True).stdout
+                for ln in out.splitlines():
+                    p = ln.split()
+                    if len(p) >= 3 and int(p[1]) == sid and p[2].startswith("rviz"):
+                        os.kill(int(p[0]), signal.SIGTERM)
+                        print("Se cerró el RViz que abrió display.launch.py (se usa autonomo67_completo.rviz)")
+            except Exception:
+                pass
+            time.sleep(2.0)
+
+    def _crear_filtro(self):
+        from rebe.perception.velodyne import CloudFilter
+        f = CloudFilter(lidar_height=self.altura_lidar, z_min_ground=ca.psrc.LIDAR_ALTURA_MIN,
+                        z_max_ground=ca.psrc.LIDAR_ALTURA_MAX)
+        lid, veh = self.ext_lid, self.P_.vehicle
+        return lambda xyz: [{"x": c.x, "y": c.y, "extent": c.extent, "n": c.n_points}
+                            for c in f.clusters(xyz, lid, veh)]
+
+    def _extrinsecos_desde_tf(self):
+        """
+        Toma la posición real de los sensores del URDF (TF), relativa al EJE TRASERO como usa rebe:
+          eje trasero = punto medio de rear_left_wheel_link y rear_right_wheel_link; piso = eje - radio.
+          LiDAR  = velodyne;   cámara = zed2i_left_camera_frame (la imagen es la del lente izquierdo).
+        Reemplaza a CAMARA_* / LIDAR_* / LIDAR_ALTURA de prueba_sombra.py.
+        """
+        try:
+            from tf2_ros import Buffer, TransformListener
+        except ImportError as e:
+            print("aviso: sin tf2_ros, se usan las constantes de prueba_sombra.py:", e)
+            return
+        buf = Buffer()
+        self._tf_listener = TransformListener(buf, self.nodo)
+        from rclpy.time import Time
+
+        def pose(hijo):
+            t = buf.lookup_transform("base_link", hijo, Time())
+            q, p = t.transform.rotation, t.transform.translation
+            yaw = math.atan2(2 * (q.w * q.z + q.x * q.y), 1 - 2 * (q.y * q.y + q.z * q.z))
+            pitch = math.asin(max(-1.0, min(1.0, 2 * (q.w * q.y - q.z * q.x))))
+            return p.x, p.y, p.z, yaw, pitch
+        fin = time.monotonic() + 60.0
+        while time.monotonic() < fin and not self.alto.is_set():
+            try:
+                rl, rr = pose("rear_left_wheel_link"), pose("rear_right_wheel_link")
+                ax, ay, az = 0.5 * (rl[0] + rr[0]), 0.5 * (rl[1] + rr[1]), 0.5 * (rl[2] + rr[2])
+                piso = az - ca.ps.RADIO_RUEDA
+                lx, ly, lz, lyaw, _ = pose(self.marco)
+                try:
+                    cx, cy, cz, cyaw, cpitch = pose("zed2i_left_camera_frame")
+                except Exception:                                     # sin los frames del wrapper
+                    cx, cy, cz, cyaw, cpitch = pose("zed2i_camera_link")
+                    cx, cy = cx - 0.06 * math.sin(cyaw), cy + 0.06 * math.cos(cyaw)
+                break
+            except Exception:
+                time.sleep(1.0)
+        else:
+            print("aviso: no se pudo leer el TF de los sensores en 60 s; se usan las constantes de prueba_sombra.py")
+            return
+        from rebe.frenet import Extrinsics
+        self.ext_lid = Extrinsics(lx - ax, ly - ay, lyaw)
+        self.ext_cam = Extrinsics(cx - ax, cy - ay, cyaw)
+        self.altura_lidar = lz - piso
+        self.cam_pitch = cpitch
+        self.filtro = self._crear_filtro()
+        self.cola.put((self._t(), "extrinsecos", {"cam": [self.ext_cam.x, self.ext_cam.y, self.ext_cam.yaw],
+                                                   "lid": [self.ext_lid.x, self.ext_lid.y, self.ext_lid.yaw],
+                                                   "altura_lidar": self.altura_lidar, "cam_pitch": cpitch}))
+        print(f"Sensores desde el URDF (respecto al eje trasero): "
+              f"LiDAR x={self.ext_lid.x:.3f} y={self.ext_lid.y:.3f} yaw={math.degrees(lyaw):+.1f}° "
+              f"altura={self.altura_lidar:.3f} m | cámara x={self.ext_cam.x:.3f} y={self.ext_cam.y:.3f} "
+              f"yaw={math.degrees(cyaw):+.1f}° pitch={math.degrees(cpitch):+.1f}°")
 
     def _vigilar(self, proc, log_path, nombre):
         """Si un lanzador termina solo (error), muestra el final de su log en la terminal."""
@@ -562,7 +743,7 @@ class FuenteROS:
         y usa como Fixed Frame el link raíz del URDF; sin URDF, el frame de la nube.
         Sin un Fixed Frame que exista, RViz se queda en gris sin dibujar nada.
         """
-        t_lim = time.monotonic() + 30.0
+        t_lim = time.monotonic() + (12.0 if "use_lidar:=false" in self.args.sensores_args else 30.0)
         while (self.frame_nube is None or (self.urdf_raiz is None and time.monotonic() < t_lim - 10.0)) \
                 and time.monotonic() < t_lim and not self.alto.is_set():
             time.sleep(0.2)
@@ -591,7 +772,10 @@ class FuenteROS:
 
     def _girar(self):
         while not self.alto.is_set() and self.rclpy.ok():
-            self.ejecutor.spin_once(timeout_sec=0.1)
+            try:
+                self.ejecutor.spin_once(timeout_sec=0.1)
+            except Exception:                    # apagado de ROS (Ctrl+C): salir sin traceback
+                return
 
     def _t(self):
         return time.monotonic() - self.t0
@@ -633,7 +817,8 @@ class FuenteROS:
             t_ult = time.monotonic()
             try:
                 bgr, prof = imagen_bgr(mi), imagen_profundidad(mp)
-                dets, cajas = detecciones_camara(bgr, prof, self.fx, self.cx)
+                dets, cajas = detecciones_camara(bgr, prof, self.fx, self.cx, fy=self.fy, cy=self.cy,
+                                                 pitch=self.cam_pitch)
             except Exception as e:
                 self.cola.put((self._t(), "error", f"cámara: {e}"))
                 time.sleep(1.0)
@@ -665,7 +850,7 @@ class FuenteROS:
             mk = self._marker(0, Marker.SPHERE_LIST, (0.1, 1.0, 0.2, 0.9), 0.3, "lidar")
             for c in cl:
                 mk.points.append(Point(x=float(c["x"]), y=float(c["y"]), z=0.0))
-            self.pub_clusters.publish(MarkerArray(markers=[mk]))
+            self.pub_clusters.publish(MarkerArray(markers=[vacio_a_borrar(mk)]))
         except Exception:
             pass
 
@@ -674,7 +859,7 @@ class FuenteROS:
         try:
             from geometry_msgs.msg import Point
             from visualization_msgs.msg import Marker, MarkerArray
-            cam, lid, _ = ca.psrc.extrinsecos()
+            cam, lid = self.ext_cam, self.ext_lid
             mk = self._marker(0, Marker.SPHERE_LIST, (1.0, 0.9, 0.0, 1.0), 0.25, "camara")
             cc, sc = math.cos(cam.yaw), math.sin(cam.yaw)
             cl, sl = math.cos(lid.yaw), math.sin(lid.yaw)
@@ -683,7 +868,7 @@ class FuenteROS:
                 bx, by = cam.x + cc * xc - sc * yc, cam.y + sc * xc + cc * yc          # marco del auto
                 bx, by = bx - lid.x, by - lid.y
                 mk.points.append(Point(x=float(cl * bx + sl * by), y=float(-sl * bx + cl * by), z=0.3))
-            self.pub_cam_conos.publish(MarkerArray(markers=[mk]))
+            self.pub_cam_conos.publish(MarkerArray(markers=[vacio_a_borrar(mk)]))
         except Exception:
             pass
         if time.monotonic() - self._t_img < 0.2 and not self.args.ventana:
@@ -760,7 +945,7 @@ class FuenteROS:
         from geometry_msgs.msg import Point
         from visualization_msgs.msg import Marker, MarkerArray
         m = ses.m
-        cam, lid, _ = ca.psrc.extrinsecos()
+        cam, lid = self.ext_cam, self.ext_lid
         xl, yl, pl = vehicle_local_pose(m.ekf.x, m.path)
         cp, sp = math.cos(pl), math.sin(pl)
         cl, sl = math.cos(lid.yaw), math.sin(lid.yaw)
@@ -783,7 +968,7 @@ class FuenteROS:
             for x, y in zip(np.atleast_1d(xs), np.atleast_1d(ys)):
                 px, py = local_a_lidar(float(x), float(y))
                 plan.points.append(Point(x=float(px), y=float(py), z=-0.6))
-        self.pub_marc.publish(MarkerArray(markers=[conos, obst, plan]))
+        self.pub_marc.publish(MarkerArray(markers=[vacio_a_borrar(x) for x in (conos, obst, plan)]))
 
     def detener(self):
         if self.rviz is not None and self.rviz.poll() is None:
