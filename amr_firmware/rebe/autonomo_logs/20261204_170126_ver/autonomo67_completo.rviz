@@ -1,0 +1,370 @@
+Panels:
+- Class: rviz_common/Displays
+  Help Height: 70
+  Name: Displays
+  Property Tree Widget:
+    Expanded:
+    - /Global Options1
+    - /Status1
+    - /Grid1
+    - /AMR model1
+    - /TF1
+    - /VLP-161
+    - /ZED 2i cloud1
+    - /Image1
+    - /Image1/Topic1
+    - /Image2
+    - /Image2/Topic1
+    Splitter Ratio: 0.5
+  Tree Height: 586
+Visualization Manager:
+  Class: ''
+  Displays:
+  - Alpha: 0.5
+    Cell Size: 0.5
+    Class: rviz_default_plugins/Grid
+    Color: 160; 160; 164
+    Enabled: true
+    Line Style:
+      Line Width: 0.029999999329447746
+      Value: Lines
+    Name: Grid
+    Normal Cell Count: 0
+    Offset:
+      X: 0
+      Y: 0
+      Z: 0
+    Plane: XY
+    Plane Cell Count: 20
+    Reference Frame: <Fixed Frame>
+    Value: true
+  - Alpha: 0.800000011920929
+    Class: rviz_default_plugins/RobotModel
+    Collision Enabled: false
+    Description File: ''
+    Description Source: Topic
+    Description Topic:
+      Depth: 5
+      Durability Policy: Transient Local
+      History Policy: Keep Last
+      Reliability Policy: Reliable
+      Value: /robot_description
+    Enabled: true
+    Links:
+      All Links Enabled: true
+      Expand Joint Details: false
+      Expand Link Details: false
+      Expand Tree: false
+      Link Tree Style: Links in Alphabetic Order
+      base_link:
+        Alpha: 1
+        Show Axes: false
+        Show Trail: false
+      chassis_link:
+        Alpha: 1
+        Show Axes: false
+        Show Trail: false
+        Value: true
+      front_left_wheel_link:
+        Alpha: 1
+        Show Axes: false
+        Show Trail: false
+        Value: true
+      front_right_wheel_link:
+        Alpha: 1
+        Show Axes: false
+        Show Trail: false
+        Value: true
+      rear_left_wheel_link:
+        Alpha: 1
+        Show Axes: false
+        Show Trail: false
+        Value: true
+      rear_right_wheel_link:
+        Alpha: 1
+        Show Axes: false
+        Show Trail: false
+        Value: true
+      sensor_mount_link:
+        Alpha: 1
+        Show Axes: false
+        Show Trail: false
+        Value: true
+      velodyne:
+        Alpha: 1
+        Show Axes: false
+        Show Trail: false
+      velodyne_base_link:
+        Alpha: 1
+        Show Axes: false
+        Show Trail: false
+        Value: true
+      zed2i_camera_link:
+        Alpha: 1
+        Show Axes: false
+        Show Trail: false
+        Value: true
+    Mass Properties:
+      Inertia: false
+      Mass: false
+    Name: AMR model
+    TF Prefix: ''
+    Update Interval: 0
+    Value: true
+    Visual Enabled: true
+  - Class: rviz_default_plugins/TF
+    Enabled: true
+    Frame Timeout: 15
+    Frames:
+      All Enabled: true
+      base_link:
+        Value: true
+      chassis_link:
+        Value: true
+      front_left_wheel_link:
+        Value: true
+      front_right_wheel_link:
+        Value: true
+      rear_left_wheel_link:
+        Value: true
+      rear_right_wheel_link:
+        Value: true
+      sensor_mount_link:
+        Value: true
+      velodyne:
+        Value: true
+      velodyne_base_link:
+        Value: true
+      zed2i_camera_center:
+        Value: true
+      zed2i_camera_link:
+        Value: true
+      zed2i_left_camera_frame:
+        Value: true
+      zed2i_left_camera_optical_frame:
+        Value: true
+      zed2i_right_camera_frame:
+        Value: true
+      zed2i_right_camera_optical_frame:
+        Value: true
+    Marker Scale: 0.4000000059604645
+    Name: TF
+    Show Arrows: false
+    Show Axes: true
+    Show Names: true
+    Tree:
+      base_link:
+        chassis_link:
+          sensor_mount_link:
+            velodyne_base_link:
+              velodyne: {}
+            zed2i_camera_link:
+              zed2i_camera_center:
+                zed2i_left_camera_frame:
+                  zed2i_left_camera_optical_frame: {}
+                zed2i_right_camera_frame:
+                  zed2i_right_camera_optical_frame: {}
+        front_left_wheel_link: {}
+        front_right_wheel_link: {}
+        rear_left_wheel_link: {}
+        rear_right_wheel_link: {}
+    Update Interval: 0
+    Value: true
+  - Alpha: 1
+    Autocompute Intensity Bounds: true
+    Autocompute Value Bounds:
+      Max Value: 10
+      Min Value: -10
+      Value: true
+    Axis: Z
+    Channel Name: intensity
+    Class: rviz_default_plugins/PointCloud2
+    Color: 153; 193; 241
+    Color Transformer: FlatColor
+    Decay Time: 0
+    Enabled: true
+    Invert Rainbow: false
+    Max Color: 255; 255; 255
+    Max Intensity: 155
+    Min Color: 0; 0; 0
+    Min Intensity: 0
+    Name: VLP-16
+    Position Transformer: XYZ
+    Selectable: true
+    Size (Pixels): 2
+    Size (m): 0.009999999776482582
+    Style: Points
+    Topic:
+      Depth: 5
+      Durability Policy: Volatile
+      Filter size: 10
+      History Policy: Keep Last
+      Reliability Policy: Best Effort
+      Value: /velodyne_points
+    Use Fixed Frame: true
+    Use rainbow: true
+    Value: true
+  - Alpha: 1
+    Autocompute Intensity Bounds: true
+    Autocompute Value Bounds:
+      Max Value: 10
+      Min Value: -10
+      Value: true
+    Axis: Z
+    Channel Name: intensity
+    Class: rviz_default_plugins/PointCloud2
+    Color: 255; 255; 255
+    Color Transformer: RGB8
+    Decay Time: 0
+    Enabled: true
+    Invert Rainbow: false
+    Max Color: 255; 255; 255
+    Max Intensity: 4096
+    Min Color: 0; 0; 0
+    Min Intensity: 0
+    Name: ZED 2i cloud
+    Position Transformer: XYZ
+    Selectable: true
+    Size (Pixels): 2
+    Size (m): 0.009999999776482582
+    Style: Points
+    Topic:
+      Depth: 5
+      Durability Policy: Volatile
+      Filter size: 10
+      History Policy: Keep Last
+      Reliability Policy: Best Effort
+      Value: /zed2i/zed_node/point_cloud/cloud_registered
+    Use Fixed Frame: true
+    Use rainbow: true
+    Value: true
+  - Class: rviz_default_plugins/Image
+    Enabled: false
+    Max Value: 5
+    Median window: 5
+    Min Value: 0
+    Name: Image
+    Normalize Range: false
+    Topic:
+      Depth: 5
+      Durability Policy: Volatile
+      History Policy: Keep Last
+      Reliability Policy: Best Effort
+      Value: /zed2i/zed_node/depth/depth_registered
+    Value: false
+  - Class: rviz_default_plugins/Image
+    Enabled: true
+    Max Value: 1
+    Median window: 5
+    Min Value: 0
+    Name: Image
+    Normalize Range: true
+    Topic:
+      Depth: 5
+      Durability Policy: Volatile
+      History Policy: Keep Last
+      Reliability Policy: Best Effort
+      Value: /zed2i/zed_node/rgb/image_rect_color
+    Value: true
+  - Class: rviz_default_plugins/PointCloud2
+    Enabled: true
+    Name: LiDAR (nube)
+    Topic:
+      Value: /velodyne_points
+      Depth: 5
+      Durability Policy: Volatile
+      History Policy: Keep Last
+      Reliability Policy: Best Effort
+    Style: Points
+    Size (Pixels): 2
+    Color Transformer: Intensity
+    Value: true
+  - Class: rviz_default_plugins/MarkerArray
+    Enabled: true
+    Name: LiDAR clusters (verde)
+    Topic:
+      Value: /amr/lidar/clusters
+      Depth: 5
+      Durability Policy: Volatile
+      History Policy: Keep Last
+      Reliability Policy: Reliable
+    Value: true
+  - Class: rviz_default_plugins/MarkerArray
+    Enabled: true
+    Name: Camara conos (amarillo)
+    Topic:
+      Value: /amr/camara/conos
+      Depth: 5
+      Durability Policy: Volatile
+      History Policy: Keep Last
+      Reliability Policy: Reliable
+    Value: true
+  - Class: rviz_default_plugins/MarkerArray
+    Enabled: true
+    Name: Fusion y plan
+    Topic:
+      Value: /amr/marcadores
+      Depth: 5
+      Durability Policy: Volatile
+      History Policy: Keep Last
+      Reliability Policy: Reliable
+    Value: true
+  - Class: rviz_default_plugins/Image
+    Enabled: true
+    Name: Camara (detecciones)
+    Topic:
+      Value: /amr/camara/imagen
+      Depth: 2
+      Durability Policy: Volatile
+      History Policy: Keep Last
+      Reliability Policy: Reliable
+    Value: true
+  Enabled: true
+  Global Options:
+    Background Color: 48; 48; 48
+    Fixed Frame: base_link
+    Frame Rate: 30
+  Name: root
+  Tools:
+  - Class: rviz_default_plugins/Interact
+    Hide Inactive Objects: true
+  - Class: rviz_default_plugins/MoveCamera
+  Transformation:
+    Current:
+      Class: rviz_default_plugins/TF
+  Value: true
+  Views:
+    Current:
+      Class: rviz_default_plugins/Orbit
+      Distance: 4.369790077209473
+      Enable Stereo Rendering:
+        Stereo Eye Separation: 0.05999999865889549
+        Stereo Focal Distance: 1
+        Swap Stereo Eyes: false
+        Value: false
+      Focal Point:
+        X: 0.8273319005966187
+        Y: 0.037294309586286545
+        Z: 0.7017032504081726
+      Focal Shape Fixed Size: true
+      Focal Shape Size: 0.05000000074505806
+      Invert Z Axis: false
+      Name: Current View
+      Near Clip Distance: 0.009999999776482582
+      Pitch: 0.3147965669631958
+      Target Frame: <Fixed Frame>
+      Value: Orbit (rviz_default_plugins)
+      Yaw: 3.35366153717041
+    Saved: null
+Window Geometry:
+  Displays:
+    collapsed: false
+  Height: 1016
+  Hide Left Dock: false
+  Hide Right Dock: false
+  Image:
+    collapsed: false
+  QMainWindow State: 000000ff00000000fd0000000100000000000001b60000039efc0200000006fb000000100044006900730070006c006100790073010000003d000002cd000000c900fffffffb0000000c00430061006d0065007200610100000310000000cb0000000000000000fb0000000a0049006d006100670065000000026d000000cb0000002800fffffffb0000000a0049006d0061006700650100000310000000cb0000002800fffffffb0000000a0049006d0061006700650100000310000000cb0000000000000000fb0000000a0049006d0061006700650000000310000000cb00000000000000000000057e0000039e00000004000000040000000800000008fc0000000100000002000000010000000a0054006f006f006c00730100000000ffffffff0000000000000000
+  Width: 1850
+  X: 70
+  Y: 27

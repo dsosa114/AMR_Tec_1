@@ -77,6 +77,7 @@ class Candidate:
     corridor_ok: bool = True
     collision_free: bool = True
     escort_ok: bool = True
+    lane_ok: bool = True              # two_lanes + evade_left_only: False para las candidatas a la derecha
     first_collision_s: float | None = None
     min_clearance: dict = field(default_factory=dict)
     blocking_ids: list = field(default_factory=list)
@@ -85,13 +86,14 @@ class Candidate:
 
     @property
     def feasible(self) -> bool:
-        return self.kappa_ok and self.rate_ok and self.corridor_ok and self.collision_free and self.escort_ok
+        return (self.kappa_ok and self.rate_ok and self.corridor_ok and self.collision_free
+                and self.escort_ok and self.lane_ok)
 
     def diagnostics(self) -> dict:
         return {"index": self.index, "d_f": self.d_f, "length": self.length,
                 "feasible": self.feasible, "kappa_ok": self.kappa_ok, "rate_ok": self.rate_ok,
                 "corridor_ok": self.corridor_ok, "collision_free": self.collision_free,
-                "escort_ok": self.escort_ok,
+                "escort_ok": self.escort_ok, "lane_ok": self.lane_ok,
                 "first_collision_s": self.first_collision_s, "cost": self.cost,
                 "cost_terms": self.cost_terms, "min_clearance": self.min_clearance}
 
@@ -160,6 +162,10 @@ class LatticePlanner:
         s0, d0, d1, d2 = init
         S_lc = min_lane_change_length(d_f - d0, veh.kappa_max, veh.delta_rate_max,
                                       veh.wheelbase, v_plan, p.eta, p.ds_lc_min)
+        if p.epsi_lc_max > 0:
+            # rumbo máximo de la quíntica = 1.875 |dd| / S: con carriles anchos (8 m) la longitud
+            # mínima por curvatura daba ~11 m y >50° de rumbo, fuera del rango lineal del MPC
+            S_lc = max(S_lc, 1.875 * abs(d_f - d0) / np.tan(p.epsi_lc_max))
         prof = QuinticProfile(s0, S_lc, d0, d1, d2, d_f)
         s = np.arange(s0, s0 + S_lc + p.s_hold + 1e-9, p.ds_sample)
         d, dp, dpp, _ = prof.eval(s)
@@ -200,6 +206,14 @@ class LatticePlanner:
             c.cost = np.inf
 
     # ----------------------------------------------------------- lattice
+    def lane_center(self, x_hat, world: WorldView, side: int) -> float:
+        """Centro de un carril con dos carriles entre los conos: side=-1 derecho, +1 izquierdo."""
+        s = float(x_hat[S]) + np.arange(0.0, self.p.lookahead + 1e-9, 1.0)
+        lo, hi = world.corridor_fn(s)
+        lo, hi = float(np.max(lo)), float(np.min(hi))    # tramo mas angosto adelante
+        w = self.p.road_width if self.p.road_width > 0 else (hi - lo)
+        return 0.5 * (lo + hi) + side * w / 4.0
+
     def terminal_offsets(self, x_hat, world: WorldView, d_pref: float) -> list[float]:
         """
         d_f values of the 5 candidates.
@@ -218,6 +232,9 @@ class LatticePlanner:
         if hi_eff <= lo_eff:
             return [d_pref] * 5
         dp = float(np.clip(d_pref, lo_eff, hi_eff))
+        if p.two_lanes:
+            left = float(np.clip(self.lane_center(x_hat, world, +1), lo_eff, hi_eff))
+            return [lo_eff, 0.5 * (lo_eff + dp), dp, left, hi_eff]
         return [lo_eff, 0.5 * (lo_eff + dp), dp, 0.5 * (dp + hi_eff), hi_eff]
 
     def plan(self, x_hat, path: ReferencePath, world: WorldView, d_pref: float,
@@ -225,10 +242,18 @@ class LatticePlanner:
         p = self.p
         v_plan = max(p.v_cruise, float(x_hat[3])) if v_plan is None else v_plan
         init = self.initial_conditions(x_hat, path, prev)
+        two = p.two_lanes and p.lattice_mode == "corridor"
+        if two:
+            d_pref = self.lane_center(x_hat, world, -1)   # centro del carril derecho
+        d_fs = self.terminal_offsets(x_hat, world, d_pref)
+        if two:
+            d_pref = d_fs[2]      # el mismo valor ya recortado al corredor -> offset 0 = carril derecho
         out = []
-        for i, d_f in enumerate(self.terminal_offsets(x_hat, world, d_pref)):
+        for i, d_f in enumerate(d_fs):
             off = d_f - d_pref
             c = self.build(i, off, d_f, init, path, v_plan)
+            if two and p.evade_left_only and i < 2:
+                c.lane_ok = False     # no esquivar dentro del carril derecho: rebase = cambio al izquierdo
             self.evaluate(c, world, path, d_pref)
             out.append(c)
         return out

@@ -7,6 +7,14 @@ its own timestamp. ``step(t)`` runs at the control rate:
 
     EKF predict -> (planner + behavior at planner rate, frame reset on new
     maneuver) -> delay-compensated MPC -> actuator mapping -> hardware
+
+Fase 1 (sin CAN):
+    1.2  each step reads ``hw.read_feedback()``; every new measured steering
+         percent from the Interpreter goes to ``on_steering_feedback``.
+    1.6  ``self.heartbeat`` (HeartbeatMonitor fed by the thread that receives
+         Jetson B's perception on UDP 5005, or HeartbeatReceiver) — if B's packets
+         stop for more than its timeout, perception is stale: the car brakes like
+         tracking_lost and stays latched until ``rearm()``. None = disabled.
 """
 from __future__ import annotations
 
@@ -79,6 +87,15 @@ class MasterController:
         self._corridor = self.lane_model.corridor
         self.log: list[MasterStatus] = []
         self.events: list[tuple] = []
+        # 1.2 measured steering from the hardware (no-op with SimInterface)
+        self.use_steering_fb = True
+        self._fb_last_key = None
+        self._fb_gated_since: float | None = None     # EKF chi^2 gate rejecting steering_fb
+        self._fb_gated_reported = False
+        self.fb_gated_warn_s = 0.5
+        # 1.6 perception heartbeat from Jetson B: object with .stale() and .age()
+        self.heartbeat = None
+        self._perception_stale = False
 
     @property
     def path(self) -> ReferencePath:
@@ -119,6 +136,38 @@ class MasterController:
 
     def on_steering_feedback(self, pct: float, t: float):
         return self.on_measurement("steering_fb", self.mapper.steer_delta(pct), t)
+
+    def _ingest_hw_feedback(self, t: float) -> None:
+        """1.2: feed the newest measured steering percent (if any) to the EKF."""
+        if not self.use_steering_fb:
+            return
+        try:
+            fb = self.hw.read_feedback()
+        except Exception:
+            return
+        if not fb:
+            return
+        pct, key = fb.get("steer_meas_pct"), fb.get("t_feather_ms")
+        if pct is None or key is None or key == self._fb_last_key:
+            return
+        self._fb_last_key = key
+        edad = (((fb.get("raw") or {}).get("fb") or {}).get("dir") or {}).get("edad", 0) or 0
+        lag = float(fb.get("age_s") or 0.0) + max(float(edad), 0.0) / 1000.0
+        # measurement time, never before the EKF's current time nor after t
+        t_meas = min(t, max(float(self.ekf.t), t - lag))
+        r = self.on_steering_feedback(float(pct), t_meas)
+        # The EKF gate rejects a measured steering far from its own delta (~0.14 rad
+        # with default noise). Large mismatches are servo faults that LinkMonitor
+        # (1.5) already latches; here we only make sustained rejection visible.
+        if r is not None and not getattr(r, "accepted", True):
+            if self._fb_gated_since is None:
+                self._fb_gated_since = t
+            if not self._fb_gated_reported and t - self._fb_gated_since >= self.fb_gated_warn_s:
+                self.events.append((t, "steering_fb_gated", float(r.innovation[0]), float(r.nis)))
+                self._fb_gated_reported = True
+        else:
+            self._fb_gated_since = None
+            self._fb_gated_reported = False
 
     def on_perception(self, camera: list[CameraDetection], lidar: list[LidarCluster], t: float,
                       ekf_update: bool = True):
@@ -255,6 +304,7 @@ class MasterController:
 
     # ================================================================ control step
     def step(self, t: float) -> MasterStatus:
+        self._ingest_hw_feedback(t)
         self.ekf.predict_to(t)
         v_hat = float(self.ekf.x[V])
         info = {}
@@ -270,6 +320,17 @@ class MasterController:
             info["candidates"] = [c.diagnostics() for c in out.candidates]
             info.update(out.info)
         self._k += 1
+
+        # 1.6 perception heartbeat (Jetson B): stale data -> brake, latched until rearm()
+        if self.heartbeat is not None and self.heartbeat.stale():
+            if not self._perception_stale:
+                self.events.append((t, "perception_stale", self.heartbeat.age()))
+            self._perception_stale = True
+        if self._perception_stale:
+            u = np.array([float(self.ekf.x[DELTA]), self.p.vehicle.a_comfort])
+            cmd = self.mapper.command(u[0], u[1], v_hat, hold=v_hat < 0.05)
+            self.mpc.reset()
+            return self._finish(t, cmd, u, "perception_stale", 0.0, info)
 
         if self._hold:
             u = np.array([float(self.ekf.x[DELTA]), 0.0])
@@ -345,6 +406,7 @@ class MasterController:
         """Operator: the emergency button is released and it is safe to continue."""
         self.estop.rearm()
         self._estop_reported = False
+        self._perception_stale = False          # re-latches next step if B is still silent
         self.events.append((self.ekf.t, "rearm"))
 
     def stop(self) -> None:
