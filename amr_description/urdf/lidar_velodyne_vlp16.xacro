@@ -52,14 +52,32 @@
       </geometry>
     </collision>
   </link>
+
+  <!-- velodyne = frame_id de /velodyne_points: centro óptico, x adelante, z arriba.
+       Colgado del montaje con las medidas de sensor_mount.xacro (base del sensor + 0.0377). -->
+  <link name="velodyne"/>
+  <joint
+    name="velodyne_joint"
+    type="fixed">
+    <origin
+      xyz="${lidar_in_mount_x} ${lidar_in_mount_y} ${lidar_in_mount_z + vlp_origin_z}"
+      rpy="${lidar_in_mount_roll} ${lidar_in_mount_pitch} ${lidar_in_mount_yaw}" />
+    <parent
+      link="sensor_mount_link" />
+    <child
+      link="velodyne" />
+  </joint>
+
+  <!-- Modelo del VLP-16 colgado del sensor. El origen del STL está en el centro del
+       sensor (= centro óptico): desfase 0. rpy = orientación con la que se exportó el STL. -->
   <joint
     name="Lidar_joint"
     type="fixed">
     <origin
-      xyz="0.84916 0.0011917 0.67618"
+      xyz="0 0 0"
       rpy="0 0.00030616 ${-pi/2}" />
     <parent
-      link="base_link" />
+      link="velodyne" />
     <child
       link="Lidar-link" />
     <axis

@@ -235,6 +235,9 @@ class BehaviorFSM:
             # corridor estimate and must not restart the maneuver every tick
             switch = (best is not None and best.index != self.slot
                       and best.cost < (1.0 - self.p.hysteresis) * self._cost_of(cands, self.slot))
+            if switch and self._return_blocked(best, s_now, world):
+                switch = False
+                info["return_blocked"] = True
             if switch:
                 return self._start(best, cands, info)
             if self.plan.s[-1] - s_now < self.extend_margin:     # extend, same maneuver
@@ -256,6 +259,23 @@ class BehaviorFSM:
         self._clear_since = None
         return BehaviorOutput(self.state, self.plan, emergency=self._emergency(self.plan, x_hat),
                               candidates=cands, info=info)
+
+    def _return_blocked(self, best: Candidate, s_now: float, world: WorldView) -> bool:
+        """
+        Dos carriles: después de cambiarse al carril izquierdo, no regresar al derecho mientras
+        haya un objeto en el carril derecho que el auto todavía no rebasa por completo (su
+        parte trasera + return_margin). Sin esto el auto regresaba en cuanto la trayectoria de
+        regreso apenas libraba el obstáculo: esquivaba a medias en lugar de cambiarse de carril.
+        """
+        if not getattr(self.p, "two_lanes", False) or self.state != State.EVADE or abs(best.offset) > 1e-6:
+            return False
+        w = self.p.road_width if self.p.road_width > 0 else 2 * self.p.lane_width
+        band = 0.25 * w                                   # medio carril
+        s_rear = s_now - self.veh.l_rear - self.p.return_margin
+        for s_o, d_o, r_o in zip(world.obj_s, world.obj_d, world.obj_r):
+            if abs(d_o - best.d_f) < band - r_o and s_o + r_o > s_rear:
+                return True
+        return False
 
     def _start(self, c: Candidate, cands, info) -> BehaviorOutput:
         self.plan = c.plan

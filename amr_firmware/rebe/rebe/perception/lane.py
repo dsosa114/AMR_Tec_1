@@ -27,7 +27,7 @@ from .types import CONE, FusedObject, LaneFit, LineFit, MapObject
 
 @dataclass
 class LaneParams:
-    nominal_width: float = 7.0     # corridor width when only one line is seen [m]  PENDING
+    nominal_width: float = 16.5     # corridor width when only one line is seen [m]  PENDING
     min_cones: int = 2             # cones per side to fit a line
     max_cone_range: float = 12.0   # cones used for the body-frame fit [m]
     inlier_dist: float = 0.4       # cone-to-line distance to count as boundary [m]

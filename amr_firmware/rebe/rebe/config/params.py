@@ -132,6 +132,13 @@ class PlannerParams:
                                        # "offsets":  d_pref + offsets * delta_d
     lookahead: float = 15.0            # corridor width is taken as the minimum over this [m]
     edge_margin: float = 0.30          # extra margin of the outer candidates from the cones [m]
+    two_lanes: bool = True             # d_pref = centro del carril DERECHO (centro - ancho/4) y
+                                       # candidata fija en el centro del carril IZQUIERDO (centro + ancho/4)
+    road_width: float = 16.5           # ancho total del camino (ambos carriles) [m]; 0 = usar el medido
+    evade_left_only: bool = True       # con two_lanes: rebasar SOLO cambiandose al carril izquierdo
+    epsi_lc_max: float = 0.35          # rumbo maximo del cambio de carril [rad] (20 grados); 0 = sin limite
+    return_margin: float = 2.0         # con two_lanes: regresar al derecho cuando la defensa trasera
+                                       # ya paso el obstaculo por esta distancia [m]
     delta_d: float = 1.5               # lattice spacing in "offsets" mode [m]
     offsets: tuple = (-2, -1, 0, 1, 2) # multiples of delta_d ("offsets" mode)
     ds_lc_min: float = 6.0             # minimum lane-change length [m]
@@ -142,7 +149,7 @@ class PlannerParams:
     k_sigma: float = 2.0               # obstacle inflation per sigma of d
     n_circles: int = 3                 # footprint circles
     r_safe_cone: float = 0.3           # safety radius around cones [m]  <- adjustable
-    d_pref: float = 0.0                # preferred lane offset from the corridor centerline [m] PENDING
+    d_pref: float = 0.0                # solo si two_lanes = False: offset fijo desde el centro del corredor [m]
     replan_eps: float = 0.15           # [m] restart quintic from previous plan if closer
     hysteresis: float = 0.10           # candidate switch requires 10 % lower cost
     m_stop: float = 1.0                # extra stop margin [m]
