@@ -41,6 +41,8 @@ OPCIONES PROPIAS
     --urdf-en-b             el URDF corre en la Jetson B por SSH (por defecto corre en ESTA Jetson,
                             con su copia de amr_description, igual que display.launch.py)
     --ventana               ventana emergente (OpenCV) con la imagen de la ZED y las cajas detectadas
+    --rviz-remoto           arma la configuración de RViz pero NO lo abre aquí (para abrirlo en la laptop
+                            y no quitarle memoria a la ZED); imprime el comando scp
     --sensores-args "..."   argumentos extra para sensors_view.launch.py
     --sin-camara            solo LiDAR
     --marco-marcadores velodyne   frame de los marcadores (por defecto el del LiDAR)
@@ -72,7 +74,7 @@ TOPICO_ODOM = "/zed2i/zed_node/odom"
 TOPICO_COMANDO = "/amr/comando"
 TOPICO_ESTADO = "/amr/estado"
 TOPICO_MARCADORES = "/amr/marcadores"
-CAMARA_HZ = 10.0                  # detecciones por segundo (el detector corre en Python)
+CAMARA_HZ = 15.0                  # tope de detecciones por segundo (el detector corre en Python)
 VO_HZ = 10.0
 PUBLICAR_HZ = 5.0
 ESPERA_SENSORES_S = 60.0          # la ZED y el SSH a la Jetson B tardan en arrancar
@@ -116,49 +118,79 @@ def imagen_bgr(msg):
     canales = {"bgra8": 4, "rgba8": 4, "bgr8": 3, "rgb8": 3}.get(enc)
     if canales is None:
         raise ValueError(f"codificación de imagen no soportada: {msg.encoding}")
-    a = np.frombuffer(bytes(msg.data), np.uint8).reshape(msg.height, msg.step)[:, :msg.width * canales]
+    a = np.frombuffer(msg.data, np.uint8).reshape(msg.height, msg.step)[:, :msg.width * canales]
     a = a.reshape(msg.height, msg.width, canales)
     if enc.startswith("rgb"):
-        a = a[:, :, [2, 1, 0]]
-    return np.ascontiguousarray(a[:, :, :3])
+        return np.ascontiguousarray(a[:, :, [2, 1, 0]])
+    return a                         # BGR o BGRA tal cual (sin copiar 3.7 MB por cuadro)
 
 
 def imagen_profundidad(msg):
     enc = msg.encoding.upper()
     if enc == "32FC1":
-        a = np.frombuffer(bytes(msg.data), np.float32).reshape(msg.height, msg.step // 4)[:, :msg.width]
-        return a.astype(float)
+        return np.frombuffer(msg.data, np.float32).reshape(msg.height, msg.step // 4)[:, :msg.width]
     if enc == "16UC1":                                 # milímetros
-        a = np.frombuffer(bytes(msg.data), np.uint16).reshape(msg.height, msg.step // 2)[:, :msg.width]
+        a = np.frombuffer(msg.data, np.uint16).reshape(msg.height, msg.step // 2)[:, :msg.width]
         return a.astype(float) / 1000.0
     raise ValueError(f"codificación de profundidad no soportada: {msg.encoding}")
 
 
+def detectar_conos(bgr, escala=1.0):
+    """Mismo detector de color que jetson_vision_emisor.py (HSV_MIN/HSV_MAX/AREA_MIN_PX se ajustan
+    allá), pero trabajando sobre la imagen reducida `escala` para que corra más rápido.
+    Devuelve (cajas en pixeles de la imagen COMPLETA, máscara naranja reducida)."""
+    import cv2
+    peq = bgr if escala >= 0.999 else cv2.resize(bgr, None, fx=escala, fy=escala, interpolation=cv2.INTER_AREA)
+    if peq.shape[2] == 4:
+        peq = cv2.cvtColor(peq, cv2.COLOR_BGRA2BGR)
+    hsv = cv2.cvtColor(peq, cv2.COLOR_BGR2HSV)
+    mask = cv2.inRange(hsv, np.array(jve.HSV_MIN), np.array(jve.HSV_MAX))
+    k = 5 if escala >= 0.75 else 3
+    mask = cv2.morphologyEx(mask, cv2.MORPH_OPEN, np.ones((k, k), np.uint8))
+    cnts, _ = cv2.findContours(mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+    area_min = jve.AREA_MIN_PX * escala * escala
+    cajas = []
+    for c in cnts:
+        x, y, w, h = cv2.boundingRect(c)
+        if w * h >= area_min and h >= 0.7 * w:              # los conos son más altos que anchos
+            cajas.append((int(x / escala), int(y / escala), int((x + w) / escala), int((y + h) / escala),
+                          CONE, jve.CONFIANZA_COLOR, (x, y, w, h)))
+    return cajas, mask
+
+
 def detecciones_camara(bgr, prof, fx, cx, prof_max=getattr(jve, "PROFUNDIDAD_MAX", 20.0), fy=None, cy=None,
-                       pitch=0.0):
+                       pitch=0.0, escala=1.0):
     """Cajas del detector de color -> [{bearing, label, confidence, range}] en el marco de la cámara
-    nivelado (x adelante, y izquierda). La profundidad de la ZED es la distancia a lo largo del eje
-    óptico; con la cámara inclinada `pitch` (positivo = hacia abajo) se pasa al plano horizontal."""
-    cajas = jve.detectar_por_color(bgr)
+    nivelado (x adelante, y izquierda).
+    Profundidad: SOLO de los pixeles naranjas de cada caja (la superficie del cono). Antes se tomaba la
+    mediana de un rectángulo al centro de la caja, que en un cono (angosto arriba) incluía mucho fondo
+    y sobreestimaba la distancia. La profundidad de la ZED es a lo largo del eje óptico; con la cámara
+    inclinada `pitch` (positivo = hacia abajo) se pasa al plano horizontal."""
+    cajas, mask = detectar_conos(bgr, escala)
     sy, sx = prof.shape[0] / bgr.shape[0], prof.shape[1] / bgr.shape[1]
     dets = []
     for i, c in enumerate(cajas):
         x1, y1, x2, y2 = c[:4]
-        u = 0.5 * (x1 + x2)
-        hw, hh = max(2, (x2 - x1) // 4), max(2, (y2 - y1) // 4)
-        uc, vc = int(u * sx), int(0.5 * (y1 + y2) * sy)
-        z = prof[max(vc - int(hh * sy), 0):vc + int(hh * sy) + 1, max(uc - int(hw * sx), 0):uc + int(hw * sx) + 1]
+        mx, my, mw, mh = c[6]
+        vs, us = np.nonzero(mask[my:my + mh, mx:mx + mw])            # pixeles naranjas (imagen reducida)
+        if vs.size < 3:
+            continue
+        uu = ((us + mx + 0.5) / escala * sx).astype(int).clip(0, prof.shape[1] - 1)
+        vv = ((vs + my + 0.5) / escala * sy).astype(int).clip(0, prof.shape[0] - 1)
+        z = prof[vv, uu]
         z = z[np.isfinite(z) & (z > 0.2) & (z < prof_max)]
         if z.size < 3:
             continue
         zz = float(np.median(z))
+        u = float(np.median((us + mx + 0.5) / escala))               # centro horizontal del cono
+        v = float(np.median((vs + my + 0.5) / escala))
         x, y = zz, -(u - cx) * zz / fx
         if pitch and fy:
-            zc = -(0.5 * (y1 + y2) - cy) * zz / fy                     # arriba (+) en el marco de la cámara
-            x = math.cos(pitch) * x + math.sin(pitch) * zc             # distancia horizontal hacia adelante
+            zc = -(v - cy) * zz / fy                                  # arriba (+) en el marco de la cámara
+            x = math.cos(pitch) * x + math.sin(pitch) * zc            # distancia horizontal hacia adelante
         dets.append({"bearing": math.atan2(y, x), "label": c[4], "confidence": float(c[5]),
                      "range": math.hypot(x, y), "caja": i})
-    return dets, cajas
+    return dets, [c[:6] for c in cajas]
 
 
 def yaw_cuaternion(q):
@@ -398,6 +430,8 @@ def enviar_miniatura(sock, ip, bgr, cajas, ancho=320):
         h, w = bgr.shape[:2]
         k = ancho / float(w)
         vis = cv2.resize(bgr, (ancho, int(h * k)))
+        if vis.shape[2] == 4:
+            vis = cv2.cvtColor(vis, cv2.COLOR_BGRA2BGR)
         for c in cajas:
             cv2.rectangle(vis, (int(c[0] * k), int(c[1] * k)), (int(c[2] * k), int(c[3] * k)), (0, 255, 0), 1)
         ok, jpg = cv2.imencode(".jpg", vis, [cv2.IMWRITE_JPEG_QUALITY, 60])
@@ -416,6 +450,10 @@ class FuenteROS:
         ap.add_argument("--sin-lanzar-sensores", action="store_true")
         ap.add_argument("--rviz", action="store_true")
         ap.add_argument("--ventana", action="store_true")
+        ap.add_argument("--camara-escala", type=float, default=0.5,
+                        help="el detector de color trabaja con la imagen reducida a esta escala (1.0 = completa)")
+        ap.add_argument("--rviz-remoto", action="store_true",
+                        help="no abrir RViz en la Jetson: solo arma la configuración para abrirla en la laptop")
         ap.add_argument("--rviz-config", default="",
                         help="RViz base: por defecto la de display.launch.py de amr_description; "
                              "'ninguna' = solo la vista de este programa")
@@ -464,7 +502,7 @@ class FuenteROS:
         self.rviz = None
         self.salida = salida
         self.frame_nube = None
-        if args.rviz:
+        if args.rviz or args.rviz_remoto:
             threading.Thread(target=self._abrir_rviz, daemon=True, name="rviz").start()
         if self.lanzador is not None:
             self._vigilar(self.lanzador, salida / "sensores.log", "sensors_view")
@@ -509,6 +547,9 @@ class FuenteROS:
         self.filtro = self._crear_filtro()
         self.ultimo = {"nube": None, "img": None, "prof": None}
         self.ev_nube, self.ev_img = threading.Event(), threading.Event()
+        from collections import deque
+        self.t_img_in = deque(maxlen=60)
+        self.ms_cam = deque(maxlen=30)
         self.fx = self.cx = self.fy = self.cy = None
         self.cam_pitch = 0.0
         self.vo_prev = None
@@ -524,6 +565,7 @@ class FuenteROS:
 
         def cb_img(m):
             self.ultimo["img"] = m
+            self.t_img_in.append(time.monotonic())
             self.ev_img.set()
 
         def cb_prof(m):
@@ -553,8 +595,14 @@ class FuenteROS:
         q = qos_profile_sensor_data
         nodo.create_subscription(PointCloud2, TOPICO_NUBE, cb_nube, q)
         if not self.args.sin_camara:
-            nodo.create_subscription(Image, TOPICO_IMAGEN, cb_img, q)
-            nodo.create_subscription(Image, TOPICO_PROFUNDIDAD, cb_prof, q)
+            try:                              # solo el cuadro más nuevo: no deserializar cuadros viejos en cola
+                from rclpy.qos import HistoryPolicy, QoSProfile, ReliabilityPolicy
+                q1 = QoSProfile(depth=1, history=HistoryPolicy.KEEP_LAST,
+                                reliability=ReliabilityPolicy.BEST_EFFORT)
+            except Exception:
+                q1 = q
+            nodo.create_subscription(Image, TOPICO_IMAGEN, cb_img, q1)
+            nodo.create_subscription(Image, TOPICO_PROFUNDIDAD, cb_prof, q1)
             nodo.create_subscription(CameraInfo, TOPICO_INFO, cb_info, q)
         nodo.create_subscription(Odometry, TOPICO_ODOM, cb_odom, q)
         nodo.create_subscription(String, TOPICO_COMANDO, cb_cmd, 10)
@@ -764,6 +812,14 @@ class FuenteROS:
             args = ["-d", str(tmp)]
             fijo = cfg["Visualization Manager"]["Global Options"].get("Fixed Frame")
             print(f"Abriendo RViz: base = {origen}, Fixed Frame = {fijo}  (config en {tmp})")
+        if self.args.rviz_remoto:
+            import getpass
+            import socket as _s
+            ruta = (self.salida / "autonomo67_completo.rviz").resolve()
+            print("\nRViz NO se abre aquí (--rviz-remoto). En la LAPTOP (ROS Humble, mismo ROS_DOMAIN_ID):")
+            print(f"  scp {getpass.getuser()}@{_s.gethostname()}:{ruta} ~/autonomo67.rviz")
+            print("  export ROS_LOCALHOST_ONLY=0; rviz2 -d ~/autonomo67.rviz\n")
+            return
         try:
             self.rviz = subprocess.Popen(["rviz2"] + args, stdout=open(self.salida / "rviz.log", "w"),
                                          stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, start_new_session=True)
@@ -815,10 +871,11 @@ class FuenteROS:
             if mi is None or mp is None or self.fx is None or abs(sello(mi) - sello(mp)) > 0.1:
                 continue
             t_ult = time.monotonic()
+            t_p = time.perf_counter()
             try:
                 bgr, prof = imagen_bgr(mi), imagen_profundidad(mp)
                 dets, cajas = detecciones_camara(bgr, prof, self.fx, self.cx, fy=self.fy, cy=self.cy,
-                                                 pitch=self.cam_pitch)
+                                                 pitch=self.cam_pitch, escala=self.args.camara_escala)
             except Exception as e:
                 self.cola.put((self._t(), "error", f"cámara: {e}"))
                 time.sleep(1.0)
@@ -828,8 +885,13 @@ class FuenteROS:
             k += 1
             self.ult_dets, self.ult_cajas = dets, cajas
             self._publicar_camara(bgr, cajas, dets)
+            self.ms_cam.append(1e3 * (time.perf_counter() - t_p))
             if self.mini is not None and k % 5 == 0:                     # ~2 Hz
                 enviar_miniatura(self.mini, self.args.monitor, bgr, cajas)
+
+    def hz_imagen_llega(self):
+        t = [x for x in self.t_img_in if time.monotonic() - x <= 2.0]
+        return len(t) / 2.0
 
     # ------------------------------------------------------------ vista de los sensores
     def _marker(self, i, tipo, rgba, escala, ns="amr"):
@@ -873,21 +935,36 @@ class FuenteROS:
             pass
         if time.monotonic() - self._t_img < 0.2 and not self.args.ventana:
             return
+        try:
+            nadie = self.pub_img.get_subscription_count() == 0
+        except Exception:
+            nadie = False
+        if nadie and not self.args.ventana:            # nadie la ve: no gastar tiempo en dibujarla
+            return
         self._t_img = time.monotonic()
         try:
             import cv2
-            vis = bgr.copy()
-            dist = {d["caja"]: d["range"] for d in dets}
+            esc = 640.0 / bgr.shape[1]
+            vis = cv2.resize(bgr, (640, int(bgr.shape[0] * esc)), interpolation=cv2.INTER_AREA)
+            if vis.shape[2] == 4:
+                vis = cv2.cvtColor(vis, cv2.COLOR_BGRA2BGR)
+            cajas = [(c[0] * esc, c[1] * esc, c[2] * esc, c[3] * esc) + tuple(c[4:]) for c in cajas]
+            cam = self.ext_cam
+            l_front = self.P_.vehicle.l_front
+            dist = {}
+            for d in dets:                                     # distancia a la cámara y a la defensa delantera
+                xc, yc = d["range"] * math.cos(d["bearing"]), d["range"] * math.sin(d["bearing"])
+                xb = cam.x + math.cos(cam.yaw) * xc - math.sin(cam.yaw) * yc
+                dist[d["caja"]] = (xc, yc, xb - l_front)
             for i, c in enumerate(cajas):
                 ok = i in dist
                 col = (0, 255, 0) if ok else (0, 0, 255)          # rojo = sin profundidad válida
-                cv2.rectangle(vis, (int(c[0]), int(c[1])), (int(c[2]), int(c[3])), col, 2)
-                cv2.putText(vis, f"{dist[i]:.1f} m" if ok else "sin prof.", (int(c[0]), max(int(c[1]) - 6, 12)),
-                            cv2.FONT_HERSHEY_SIMPLEX, 0.6, col, 2)
-            cv2.putText(vis, f"{len(cajas)} cajas naranjas, {len(dets)} con profundidad", (10, 30),
-                        cv2.FONT_HERSHEY_SIMPLEX, 0.8, (255, 255, 255), 2)
-            esc = 640.0 / vis.shape[1]
-            vis = cv2.resize(vis, (640, int(vis.shape[0] * esc)))
+                cv2.rectangle(vis, (int(c[0]), int(c[1])), (int(c[2]), int(c[3])), col, 1)
+                txt = (f"{dist[i][0]:.2f} m adel. {dist[i][1]:+.2f} lat. | defensa {dist[i][2]:.2f}"
+                       if ok else "sin prof.")
+                cv2.putText(vis, txt, (int(c[0]), max(int(c[1]) - 6, 12)), cv2.FONT_HERSHEY_SIMPLEX, 0.45, col, 1)
+            cv2.putText(vis, f"{len(cajas)} cajas naranjas, {len(dets)} con profundidad", (10, 22),
+                        cv2.FONT_HERSHEY_SIMPLEX, 0.6, (255, 255, 255), 2)
             if self.args.ventana:
                 cv2.imshow("AMR - camara (Esc no cierra el programa)", vis)
                 cv2.waitKey(1)
@@ -1078,7 +1155,9 @@ def ver_main():
                 conos_l = sum(1 for c in fuente.ult_clusters if lo <= c["extent"] <= hi)
                 dist = sorted(round(d["range"], 1) for d in fuente.ult_dets)[:6]
                 print(f"t={ahora:6.1f}s | LiDAR {ses.tasa('lidar', ahora):4.1f} Hz, {len(fuente.ult_clusters):3d} clusters"
-                      f" ({conos_l} tamaño cono) | cámara {ses.tasa('camara', ahora):4.1f} Hz, "
+                      f" ({conos_l} tamaño cono) | cámara {ses.tasa('camara', ahora):4.1f} Hz "
+                      f"(llegan {fuente.hz_imagen_llega():4.1f} Hz, proceso "
+                      f"{(sum(fuente.ms_cam) / len(fuente.ms_cam)) if fuente.ms_cam else 0:3.0f} ms), "
                       f"{len(fuente.ult_cajas)} cajas, {len(fuente.ult_dets)} con prof. {dist} | "
                       f"VO {ses.tasa('vo', ahora):4.1f} Hz v={ses.v_vo:+.2f} | carril {carril} | "
                       f"confirmados {len(master.objects.confirmed())}")
