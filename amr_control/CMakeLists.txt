@@ -14,7 +14,8 @@ find_package(geometry_msgs REQUIRED)
 include_directories(include)
 
 add_executable(ackermann_to_bicycle_controller src/ackermann_to_bicycle_controller.cpp)
-target_link_libraries(ackermann_to_bicycle_controller PUBLIC rclcpp::rclcpp std_msgs::std_msgs sensor_msgs::sensor_msgs geometry_msgs::geometry_msgs)
+target_link_libraries(ackermann_to_bicycle_controller PUBLIC
+  rclcpp::rclcpp std_msgs::std_msgs sensor_msgs::sensor_msgs geometry_msgs::geometry_msgs)
 
 add_executable(joystick_controller src/joystick_controller.cpp)
 target_link_libraries(joystick_controller PUBLIC rclcpp::rclcpp std_msgs::std_msgs sensor_msgs::sensor_msgs geometry_msgs::geometry_msgs)

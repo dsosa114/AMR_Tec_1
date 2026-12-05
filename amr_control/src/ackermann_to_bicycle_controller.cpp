@@ -1,7 +1,7 @@
 #include "amr_control/ackermann_to_bicycle_controller.hpp"
 
-VehicleController::VehicleController(const double timer_period, const double timeout_duration) :
-  Node{"vehicle_controller"},
+VehicleController::VehicleController(const double timer_period, const double timeout_duration)
+: Node{"vehicle_controller"},
   timeout_duration_{timeout_duration},
   last_command_time_{get_clock()->now()},
   wheel_radius_{0.0},
@@ -32,7 +32,8 @@ VehicleController::VehicleController(const double timer_period, const double tim
 
   // Subscribers
   user_command_subscriber_ = create_subscription<geometry_msgs::msg::Vector3Stamped>(
-    "/amr_tec1/user_command", 10, std::bind(&VehicleController::user_command_callback, this, std::placeholders::_1));
+    "/amr_tec1/user_command", 10,
+    std::bind(&VehicleController::user_command_callback, this, std::placeholders::_1));
 
   // Publishers
   position_publisher_ = create_publisher<std_msgs::msg::Float64MultiArray>(
@@ -42,8 +43,9 @@ VehicleController::VehicleController(const double timer_period, const double tim
     "/forward_velocity_controller/commands", 10);
 
   // Timer loop
-  timer_ = create_wall_timer(std::chrono::duration<double>(timer_period),
-                             std::bind(&VehicleController::timer_callback, this));
+  timer_ = create_wall_timer(
+    std::chrono::duration<double>(timer_period),
+    std::bind(&VehicleController::timer_callback, this));
 }
 
 std::pair<double, double> VehicleController::ackermann_steering_angle()
@@ -59,23 +61,27 @@ std::pair<double, double> VehicleController::ackermann_steering_angle()
 
     if (steering_angle_ > 0.0) {
       // Left and right wheel angles when steering left
-      left_wheel_angle = atan((2 * wheelbase_ * sin_angle) /
-                              (2 * wheelbase_ * cos_angle - track_width_ * sin_angle));
+      left_wheel_angle = atan(
+        (2 * wheelbase_ * sin_angle) /
+        (2 * wheelbase_ * cos_angle - track_width_ * sin_angle));
 
-      right_wheel_angle = atan((2 * wheelbase_ * sin_angle) /
-                               (2 * wheelbase_ * cos_angle + track_width_ * sin_angle));
+      right_wheel_angle = atan(
+        (2 * wheelbase_ * sin_angle) /
+        (2 * wheelbase_ * cos_angle + track_width_ * sin_angle));
     } else {
       // Left and right wheel angles when steering right (mirror left with negative signs)
-      left_wheel_angle = -atan((2 * wheelbase_ * sin_angle) /
-                               (2 * wheelbase_ * cos_angle + track_width_ * sin_angle));
+      left_wheel_angle = -atan(
+        (2 * wheelbase_ * sin_angle) /
+        (2 * wheelbase_ * cos_angle + track_width_ * sin_angle));
 
-      right_wheel_angle = -atan((2 * wheelbase_ * sin_angle) /
-                                (2 * wheelbase_ * cos_angle - track_width_ * sin_angle));
+      right_wheel_angle = -atan(
+        (2 * wheelbase_ * sin_angle) /
+        (2 * wheelbase_ * cos_angle - track_width_ * sin_angle));
     }
   }
 
   return std::make_pair(left_wheel_angle, right_wheel_angle);
-  // return (left_wheel_angle + right_wheel_angle)/2; 
+  // return (left_wheel_angle + right_wheel_angle)/2;
 }
 
 std::pair<double, double> VehicleController::rear_differential_velocity()
@@ -104,8 +110,9 @@ std::pair<double, double> VehicleController::rear_differential_velocity()
     }
 
     // Determine the maximum wheel velocity
-    const double max_wheel_velocity = std::max(abs(left_wheel_velocity), 
-                                               abs(right_wheel_velocity));
+    const double max_wheel_velocity = std::max(
+      abs(left_wheel_velocity),
+      abs(right_wheel_velocity));
 
     // Scale both wheel velocities proportionally if the maximum is exceeded
     if (max_wheel_velocity > max_velocity_) {
@@ -140,7 +147,8 @@ void VehicleController::timer_callback()
   velocity_publisher_->publish(velocity_msg);
 }
 
-void VehicleController::user_command_callback(const geometry_msgs::msg::Vector3Stamped::SharedPtr msg)
+void VehicleController::user_command_callback(
+  const geometry_msgs::msg::Vector3Stamped::SharedPtr msg)
 {
   last_command_time_ = msg->header.stamp;  // Update timestamp
 
@@ -163,13 +171,13 @@ void VehicleController::user_command_callback(const geometry_msgs::msg::Vector3S
 
   // Convert wheel linear velocity to wheel angular velocity
   wheel_angular_velocity_ = {(wheel_velocity.first / wheel_radius_),
-                             (wheel_velocity.second / wheel_radius_)};
+    (wheel_velocity.second / wheel_radius_)};
 
   const auto wheel_angles{ackermann_steering_angle()};
   wheel_steering_angle_ = {wheel_angles.first, wheel_angles.second};
 }
 
-int main(int argc, char** argv)
+int main(int argc, char ** argv)
 {
   rclcpp::init(argc, argv);
   rclcpp::spin(std::make_shared<VehicleController>());
