@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""ZED 2i tilt (roll / pitch) from the IMU's gravity reading.
+"""
+ZED 2i tilt (roll / pitch) from the IMU's gravity reading.
 
 Run on Jetson A with the ZED running and the car (or mount) still on flat ground:
     python3 zed_tilt.py                # averages 300 samples (~1-2 s)
@@ -38,7 +39,8 @@ class Tilt(Node):
             print(f'  |g| = {g:.3f} m/s^2   (should be ~9.81)')
             print(f'  roll  = {roll:+.4f} rad   ({math.degrees(roll):+.2f} deg)')
             print(f'  pitch = {pitch:+.4f} rad   ({math.degrees(pitch):+.2f} deg)')
-            print('  -> put roll / pitch (rad) under zed_in_mount in amr_description/config/robot_geometry_1.yaml')
+            print('  -> put roll / pitch (rad) under zed_in_mount in '
+                  'amr_description/config/robot_geometry_1.yaml')
             print('=============================================\n')
             raise SystemExit
 

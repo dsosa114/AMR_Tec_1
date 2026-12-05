@@ -5,14 +5,10 @@
 /**:
     ros__parameters:
         general:
-            pub_resolution: 'CUSTOM'
-            pub_downscale_factor: 2.0     # imágenes y profundidad a 640x360
-            grab_frame_rate: 20
             grab_resolution: 'HD720'       # stock: HD1080 - lower GPU/USB load on the Jetson
-            pub_downscale_factor: 2.0      # stock: 2.0   - publish images at full grab resolution
+            pub_downscale_factor: 1.0      # stock: 2.0   - publish images at full grab resolution
 
         depth:
-            depth_mode: 'PERFORMANCE'
             point_cloud_res: 'REDUCED'     # stock: COMPACT - half-resolution cloud, less bandwidth
             depth_confidence: 70           # stock: 95  - drop low-confidence depth (less noise)
             depth_texture_conf: 90         # stock: 100 - drop depth on textureless surfaces

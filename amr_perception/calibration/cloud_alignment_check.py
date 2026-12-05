@@ -40,7 +40,8 @@ GOOD = 0.05              # m
 
 
 def tf_rt(t):
-    q = t.transform.rotation; x, y, z, w = q.x, q.y, q.z, q.w
+    q = t.transform.rotation
+    x, y, z, w = q.x, q.y, q.z, q.w
     R = np.array([[1 - 2 * (y * y + z * z), 2 * (x * y - z * w), 2 * (x * z + y * w)],
                   [2 * (x * y + z * w), 1 - 2 * (x * x + z * z), 2 * (y * z - x * w)],
                   [2 * (x * z - y * w), 2 * (y * z + x * w), 1 - 2 * (x * x + y * y)]])
@@ -49,7 +50,8 @@ def tf_rt(t):
 
 
 def rpy(R):
-    return (math.atan2(R[2, 1], R[2, 2]), math.asin(max(-1.0, min(1.0, -R[2, 0]))), math.atan2(R[1, 0], R[0, 0]))
+    return (math.atan2(R[2, 1], R[2, 2]), math.asin(max(-1.0, min(1.0, -R[2, 0]))),
+            math.atan2(R[1, 0], R[0, 0]))
 
 
 def to_xyz(msg):
@@ -75,8 +77,12 @@ class Check(Node):
     def __init__(self, n):
         super().__init__('cloud_alignment_check')
         self.n = n
-        self.buf = tf2_ros.Buffer(); self.tl = tf2_ros.TransformListener(self.buf, self)
-        self.lidar = None; self.L = []; self.Z = []; self.Lr = []
+        self.buf = tf2_ros.Buffer()
+        self.tl = tf2_ros.TransformListener(self.buf, self)
+        self.lidar = None
+        self.L = []
+        self.Z = []
+        self.Lr = []
         self.create_subscription(PointCloud2, LIDAR_TOPIC, self.on_lidar, qos_profile_sensor_data)
         self.create_subscription(PointCloud2, ZED_TOPIC, self.on_zed, qos_profile_sensor_data)
         print(f'Collecting {n} frames... keep the scene still.', flush=True)
@@ -87,28 +93,45 @@ class Check(Node):
     def on_zed(self, zmsg):
         if self.lidar is None:
             return
-        st = lambda h: h.stamp.sec + h.stamp.nanosec * 1e-9
+
+        def st(h):
+            return h.stamp.sec + h.stamp.nanosec * 1e-9
+
         dt = abs(st(zmsg.header) - st(self.lidar.header))
         if dt > MAX_DT:
-            self.get_logger().info(f'skip: clouds {1000*dt:.0f} ms apart', throttle_duration_sec=2.0); return
+            self.get_logger().info(
+                f'skip: clouds {1000*dt:.0f} ms apart', throttle_duration_sec=2.0)
+            return
         try:
-            Rl, pl = tf_rt(self.buf.lookup_transform(TARGET, self.lidar.header.frame_id, rclpy.time.Time()))
-            Rz, pz = tf_rt(self.buf.lookup_transform(TARGET, zmsg.header.frame_id, rclpy.time.Time()))
-            Rc, pc = tf_rt(self.buf.lookup_transform(zmsg.header.frame_id, TARGET, rclpy.time.Time()))
+            Rl, pl = tf_rt(self.buf.lookup_transform(
+                TARGET, self.lidar.header.frame_id, rclpy.time.Time()))
+            Rz, pz = tf_rt(self.buf.lookup_transform(
+                TARGET, zmsg.header.frame_id, rclpy.time.Time()))
+            Rc, pc = tf_rt(self.buf.lookup_transform(
+                zmsg.header.frame_id, TARGET, rclpy.time.Time()))
         except Exception as e:
-            self.get_logger().warn(f'TF not ready: {e}', throttle_duration_sec=2.0); return
+            self.get_logger().warn(f'TF not ready: {e}', throttle_duration_sec=2.0)
+            return
         L = to_xyz(self.lidar) @ Rl.T + pl
         Z = to_xyz(zmsg) @ Rz.T + pz
         Lc = L @ Rc.T + pc
         r = np.linalg.norm(Lc, axis=1)
-        az = np.degrees(np.arctan2(Lc[:, 1], Lc[:, 0])); el = np.degrees(np.arctan2(Lc[:, 2], np.hypot(Lc[:, 0], Lc[:, 1])))
-        m = (Lc[:, 0] > 0) & (r > ZED_RANGE[0]) & (r < ZED_RANGE[1]) & (abs(az) < ZED_HFOV_DEG / 2) & (abs(el) < ZED_VFOV_DEG / 2)
+        az = np.degrees(np.arctan2(Lc[:, 1], Lc[:, 0]))
+        el = np.degrees(np.arctan2(Lc[:, 2], np.hypot(Lc[:, 0], Lc[:, 1])))
+        m = (Lc[:, 0] > 0) & (r > ZED_RANGE[0]) & (r < ZED_RANGE[1]) & (
+            abs(az) < ZED_HFOV_DEG / 2) & (abs(el) < ZED_VFOV_DEG / 2)
         if m.sum() < 50 or len(Z) == 0:
-            self.get_logger().warn('Too few LiDAR points in the ZED view', throttle_duration_sec=2.0); return
-        self.L.append(L[m]); self.Lr.append(r[m]); self.Z.append(Z)
-        print(f'  frame {len(self.L)}/{self.n}: {m.sum()} LiDAR pts in view, {len(Z)} ZED pts', flush=True)
+            self.get_logger().warn(
+                'Too few LiDAR points in the ZED view', throttle_duration_sec=2.0)
+            return
+        self.L.append(L[m])
+        self.Lr.append(r[m])
+        self.Z.append(Z)
+        print(f'  frame {len(self.L)}/{self.n}: {m.sum()} LiDAR pts in view, '
+              f'{len(Z)} ZED pts', flush=True)
         if len(self.L) >= self.n:
-            self.analyse(); raise SystemExit
+            self.analyse()
+            raise SystemExit
 
     def stats(self, L, r, tree, label):
         d, _ = tree.query(L)
@@ -122,7 +145,8 @@ class Check(Node):
         for a, b in [(0.5, 1.5), (1.5, 3.0), (3.0, 6.0)]:
             s = (rr >= a) & (rr < b)
             if s.sum() > 20:
-                print(f'   {a:.1f}-{b:.1f} m: median {100*np.median(dd[s]):5.1f} cm  ({s.sum()} pts)')
+                print(f'   {a:.1f}-{b:.1f} m: median {100*np.median(dd[s]):5.1f} cm  '
+                      f'({s.sum()} pts)')
         return np.median(dd), np.mean(dd < GOOD)
 
     def analyse(self):
@@ -135,10 +159,14 @@ class Check(Node):
                 if j != i:
                     hits += (t.query(f)[0] < STATIC_TOL)
             k = hits >= 0.5 * (len(self.L) - 1)
-            keepL.append(f[k]); keepR.append(fr[k])
-        tot = sum(len(f) for f in self.L); kept = sum(len(f) for f in keepL)
-        print(f'\nStatic filter: kept {kept}/{tot} LiDAR points ({100*kept/max(tot,1):.0f} %); the rest moved (people) or were noise')
-        L = np.vstack(keepL); r = np.concatenate(keepR)
+            keepL.append(f[k])
+            keepR.append(fr[k])
+        tot = sum(len(f) for f in self.L)
+        kept = sum(len(f) for f in keepL)
+        print(f'\nStatic filter: kept {kept}/{tot} LiDAR points ({100*kept/max(tot, 1):.0f} %); '
+              'the rest moved (people) or were noise')
+        L = np.vstack(keepL)
+        r = np.concatenate(keepR)
         Z = np.vstack(self.Z)
         if len(Z) > 200000:
             Z = Z[np.random.default_rng(0).choice(len(Z), 200000, replace=False)]
@@ -166,8 +194,9 @@ class Check(Node):
             Rm, pm = tf_rt(self.buf.lookup_transform(TARGET, MOUNT, rclpy.time.Time()))
             Rcl, pcl = tf_rt(self.buf.lookup_transform(TARGET, CAM, rclpy.time.Time()))
         except Exception as e:
-            print(f'Could not read {MOUNT}/{CAM} TF ({e}); is use_description:=true?'); return
-        Rc2, pc2 = R_T @ Rcl, R_T @ pcl + t_T                      # corrected camera pose in base_link
+            print(f'Could not read {MOUNT}/{CAM} TF ({e}); is use_description:=true?')
+            return
+        Rc2, pc2 = R_T @ Rcl, R_T @ pcl + t_T  # corrected camera pose in base_link
         Rcm, pcm = Rm.T @ Rc2, Rm.T @ (pc2 - pm)                    # ... expressed in the mount
         r2 = rpy(Rcm)
         print('\nSuggested zed_in_mount (paste into robot_geometry_1.yaml):')
@@ -179,20 +208,23 @@ class Check(Node):
         better = med1 < 0.8 * med0 or good1 > good0 + 0.1
         print('\nApply it only if AFTER is clearly better than BEFORE and the correction is small '
               '(< ~5 cm, < ~3 deg).' if better else
-              '\nICP barely improves it: the current YAML is already as good as this scene allows.')
+              '\nICP barely improves it: the current YAML is already as good '
+              'as this scene allows.')
 
 
 def main():
     n = int(sys.argv[1]) if len(sys.argv) > 1 else 15
     if len(sys.argv) > 2:
         ZED_RANGE[1] = float(sys.argv[2])
-    rclpy.init(); node = Check(n)
+    rclpy.init()
+    node = Check(n)
     try:
         rclpy.spin(node)
     except (SystemExit, KeyboardInterrupt):
         pass
     finally:
-        node.destroy_node(); rclpy.try_shutdown()
+        node.destroy_node()
+        rclpy.try_shutdown()
 
 
 if __name__ == '__main__':

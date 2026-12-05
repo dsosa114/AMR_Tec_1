@@ -1,5 +1,5 @@
 # VLP-16:  ros2 launch amr_perception vlp16.launch.py
-# Static TF zed2i_camera_link -> velodyne (set lidar_* to your measurements: x fwd, y left, z up, m/rad)
+# Static TF zed2i_camera_link -> velodyne (lidar_*: x fwd, y left, z up, m/rad)
 import os
 from ament_index_python.packages import get_package_share_directory
 from launch import LaunchDescription
