@@ -10,12 +10,14 @@ find_package(rclcpp REQUIRED)
 find_package(std_msgs REQUIRED)
 find_package(sensor_msgs REQUIRED)
 find_package(geometry_msgs REQUIRED)
+find_package(nav_msgs REQUIRED)
+find_package(tf2_ros REQUIRED)
 
 include_directories(include)
 
 add_executable(ackermann_to_bicycle_controller src/ackermann_to_bicycle_controller.cpp)
 target_link_libraries(ackermann_to_bicycle_controller PUBLIC
-  rclcpp::rclcpp std_msgs::std_msgs sensor_msgs::sensor_msgs geometry_msgs::geometry_msgs)
+  rclcpp::rclcpp std_msgs::std_msgs sensor_msgs::sensor_msgs geometry_msgs::geometry_msgs nav_msgs::nav_msgs tf2_ros::tf2_ros)
 
 add_executable(joystick_controller src/joystick_controller.cpp)
 target_link_libraries(joystick_controller PUBLIC rclcpp::rclcpp std_msgs::std_msgs sensor_msgs::sensor_msgs geometry_msgs::geometry_msgs)

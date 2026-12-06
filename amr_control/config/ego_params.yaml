@@ -1,20 +1,27 @@
-vehicle_controller:
-  ros__parameters:
-    wheel_radius: 0.288
-    wheelbase: 1.4
-    track_width: 0.896
-    max_steering_angle: 0.3
-    max_velocity: 2.55
-    user_command_topic: "/amr_tec1/user_command"
+/**:
+  vehicle_controller:
+    ros__parameters:
+      wheel_radius: 0.288
+      wheelbase: 1.4
+      track_width: 0.896
+      max_steering_angle: 0.3
+      max_velocity: 2.55
+      user_command_topic: "user_command"
+      odom_frame_id: "$(var tf_prefix)odom"
+      base_frame_id: "$(var tf_prefix)base_footprint"
+      publish_tf: true
 
-user_command_to_cmdvel:
-  ros__parameters:
-    track_width: 0.896
-    user_command_topic: "/amr_tec1/user_command"
-    cmd_vel_publish_topic: "/cmd_vel"
 
-joystick_controller:
-  ros__parameters:
-    max_steering_angle: 0.3
-    max_velocity: 1.0
-    publish_topic: "/amr_tec1/user_command"
+/**:
+  user_command_to_cmdvel:
+    ros__parameters:
+      track_width: 0.896
+      user_command_topic: "user_command"
+      cmd_vel_publish_topic: "cmd_vel"
+
+/**:
+  joystick_controller:
+    ros__parameters:
+      max_steering_angle: 0.3
+      max_velocity: 1.0
+      publish_topic: "user_command"

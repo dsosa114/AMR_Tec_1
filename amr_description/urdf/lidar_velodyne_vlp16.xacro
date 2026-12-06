@@ -1,11 +1,11 @@
 <?xml version="1.0"?>
 <robot xmlns:xacro="http://www.ros.org/wiki/xacro">
     <link
-    name="Lidar-link">
+    name="${tf_prefix}Lidar-link">
     <inertial>
       <origin
         xyz="-3.28690208511073E-06 -0.000102129182461219 -0.00210332287127607"
-        rpy="0 0 0" />
+        rpy="0 0.00030616 ${-pi/2}" />
       <mass
         value="0.605610172285068" />
       <inertia
@@ -19,7 +19,7 @@
     <visual>
       <origin
         xyz="0 0 0"
-        rpy="0 0 0" />
+        rpy="0 0.00030616 ${-pi/2}" />
       <geometry>
         <xacro:if value="${use_abs_path}">
           <mesh
@@ -39,7 +39,7 @@
     <collision>
       <origin
         xyz="0 0 0"
-        rpy="0 0 0" />
+        rpy="0 0.00030616 ${-pi/2}" />
       <geometry>
         <xacro:if value="${use_abs_path}">
           <mesh
@@ -55,32 +55,34 @@
 
   <!-- velodyne = frame_id de /velodyne_points: centro óptico, x adelante, z arriba.
        Colgado del montaje con las medidas de sensor_mount.xacro (base del sensor + 0.0377). -->
-  <link name="velodyne"/>
+  <!-- <link name="${tf_prefix}velodyne">
+    <xacro:null_inertial/>
+  </link> -->
   <joint
-    name="velodyne_joint"
+    name="${tf_prefix}velodyne_joint"
     type="fixed">
     <origin
       xyz="${lidar_in_mount_x} ${lidar_in_mount_y} ${lidar_in_mount_z + vlp_origin_z}"
       rpy="${lidar_in_mount_roll} ${lidar_in_mount_pitch} ${lidar_in_mount_yaw}" />
     <parent
-      link="sensor_mount_link" />
+      link="${tf_prefix}sensor_mount_link" />
     <child
-      link="velodyne" />
+      link="${tf_prefix}Lidar-link" />
   </joint>
 
   <!-- Modelo del VLP-16 colgado del sensor. El origen del STL está en el centro del
        sensor (= centro óptico): desfase 0. rpy = orientación con la que se exportó el STL. -->
-  <joint
-    name="Lidar_joint"
+  <!-- <joint
+    name="${tf_prefix}Lidar_joint"
     type="fixed">
     <origin
-      xyz="0 0 0"
-      rpy="0 0.00030616 ${-pi/2}" />
+      xyz="0.84916 0.0011917 0.67618"
+      rpy="0 0 0" />
     <parent
-      link="velodyne" />
+      link="${tf_prefix}base_link" />
     <child
-      link="Lidar-link" />
+      link="${tf_prefix}Lidar-link" />
     <axis
       xyz="0 0 0" />
-  </joint>
+  </joint> -->
 </robot>

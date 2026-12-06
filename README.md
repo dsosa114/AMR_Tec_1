@@ -108,6 +108,10 @@ The control system uses a unified command interface (`/amr_tec1/user_command`) t
 
 ### Key Nodes
 
+**ackermann_to_bicycle_controller** (amr_control)
+- Converts steering and velocity commands to wheel commands
+- Publishes `nav_msgs/Odometry` and optionally broadcasts odometry TF using `tf2_ros`
+
 **user_command_to_cmdvel** (amr_control)
 - Converts abstract user commands (velocity, steering angle) to Ackermann bicycle model commands
 - Implements kinematic model: `ω = v × tan(δ) / L`

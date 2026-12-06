@@ -1,7 +1,7 @@
 <?xml version="1.0"?>
 <robot xmlns:xacro="http://www.ros.org/wiki/xacro">
     <link
-    name="Imu_link">
+    name="${tf_prefix}Imu_link">
     <inertial>
       <origin
         xyz="-0.000416200824923964 8.95467721959697E-05 -0.000586751245583366"
@@ -53,15 +53,15 @@
     </collision>
   </link>
   <joint
-    name="Imu_joint"
+    name="${tf_prefix}Imu_joint"
     type="fixed">
     <origin
-      xyz="-0.74389 -0.00070051  0.36865"
+      xyz="-0.64389 -0.00070051  0.36865"
       rpy="0 0 0" />
     <parent
-      link="base_link" />
+      link="${tf_prefix}base_link" />
     <child
-      link="Imu_link" />
+      link="${tf_prefix}Imu_link" />
     <axis
       xyz="0 0 0" />
   </joint>

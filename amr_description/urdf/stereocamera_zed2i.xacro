@@ -1,11 +1,11 @@
 <?xml version="1.0"?>
 <robot xmlns:xacro="http://www.ros.org/wiki/xacro">
     <link
-    name="ZED_link">
+    name="${tf_prefix}ZED_link">
     <inertial>
       <origin
         xyz="4.01008458317514E-07 0.000992634620824995 -0.00109846133983421"
-        rpy="0 0 0" />
+        rpy="0 0.00030616 ${-pi/2}" />
       <mass
         value="0.170322699192855" />
       <inertia
@@ -19,7 +19,7 @@
     <visual>
       <origin
         xyz="0 0 0"
-        rpy="0 0 0" />
+        rpy="0 0.00030616 ${-pi/2}" />
       <geometry>
         <xacro:if value="${use_abs_path}">
           <mesh
@@ -39,7 +39,7 @@
     <collision>
       <origin
         xyz="0 0 0"
-        rpy="0 0 0" />
+        rpy="0 0.00030616 ${-pi/2}" />
       <geometry>
         <xacro:if value="${use_abs_path}">
           <mesh
@@ -55,32 +55,32 @@
 
   <!-- zed2i_camera_link = orificio 1/4" inferior, x adelante, z arriba (incluye la
        inclinación real). El wrapper de la ZED cuelga aquí zed2i_camera_center, left/right... -->
-  <link name="zed2i_camera_link"/>
+  <!-- <link name="${tf_prefix}zed2i_camera_link"/> -->
   <joint
-    name="zed2i_camera_joint"
+    name="${tf_prefix}zed2i_camera_joint"
     type="fixed">
     <origin
       xyz="${zed_in_mount_x} ${zed_in_mount_y} ${zed_in_mount_z}"
       rpy="${zed_in_mount_roll} ${zed_in_mount_pitch} ${zed_in_mount_yaw}" />
     <parent
-      link="sensor_mount_link" />
+      link="${tf_prefix}sensor_mount_link" />
     <child
-      link="zed2i_camera_link" />
+      link="${tf_prefix}ZED_link" />
   </joint>
 
   <!-- Modelo de la ZED colgado de zed2i_camera_link: el origen del STL está en el centro
        de la cámara, 0.0431/2 = 0.02155 m arriba del orificio. rpy = orientación del STL. -->
-  <joint
-    name="ZED_joint"
+  <!-- <joint
+    name="${tf_prefix}ZED_joint"
     type="fixed">
     <origin
-      xyz="0 0 0.02155"
-      rpy="0 0.00030616 ${-pi/2}" />
+      xyz="0.96093 -0.0028913 0.633"
+      rpy="0 0 0" />
     <parent
-      link="zed2i_camera_link" />
+      link="${tf_prefix}base_link" />
     <child
-      link="ZED_link" />
+      link="${tf_prefix}ZED_link" />
     <axis
       xyz="0 0 0" />
-  </joint>
+  </joint> -->
 </robot>

@@ -6,12 +6,12 @@ JoystickController::JoystickController(const double timer_period)
   max_velocity_{0.0},
   steering_angle_{0.0},
   velocity_{0.0},
-  publish_topic_{"/amr_tec1/user_command"}
+  publish_topic_{"user_command"}
 {
   // Declare the used parameters
   declare_parameter<double>("max_steering_angle", 0.0);
   declare_parameter<double>("max_velocity", 0.0);
-  declare_parameter<std::string>("publish_topic", "/amr_tec1/user_command");
+  declare_parameter<std::string>("publish_topic", "user_command");
 
   // Get parameters on startup
   get_parameter("max_steering_angle", max_steering_angle_);

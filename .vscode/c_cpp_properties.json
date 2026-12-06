@@ -8,11 +8,11 @@
       "includePath": [
         "/home/daniel/Workspaces/interbotix_ws/install/interbotix_xs_msgs/include/**",
         "/opt/ros/jazzy/include/**",
-        "/home/daniel/Workspaces/amr_tec_1_ws/src/amr_bringup/include/**",
-        "/home/daniel/Workspaces/amr_tec_1_ws/src/amr_description/include/**",
-        "/home/daniel/Workspaces/amr_tec_1_ws/src/amr_hardware/include/**",
-        "/home/daniel/Workspaces/amr_tec_1_ws/src/amr_interfaces/include/**",
-        "/home/daniel/Workspaces/amr_tec_1_ws/src/amr_control/include/**",
+        "${workspaceFolder}/amr_bringup/include/**",
+        "${workspaceFolder}/amr_description/include/**",
+        "${workspaceFolder}/amr_hardware/include/**",
+        "${workspaceFolder}/amr_interfaces/include/**",
+        "${workspaceFolder}/amr_control/include/**",
         "/usr/include/**"
       ],
       "name": "linux-gcc-arm64",
