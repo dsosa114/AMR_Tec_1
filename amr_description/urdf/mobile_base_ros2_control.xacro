@@ -1,7 +1,8 @@
 <?xml version="1.0"?>
 <robot xmlns:xacro="http://www.ros.org/wiki/xacro">
     <xacro:macro name="mobile_base_ros2_control" params="
-        name
+        name 
+        tf_prefix
         gz_sim:=true
         use_mock_system:=true
         ">
@@ -26,29 +27,29 @@
                     </xacro:unless>
                 </xacro:unless>
             </hardware>
-            <joint name="front_right_steering_joint">
+            <joint name="${tf_prefix}front_right_steering_joint">
                 <command_interface name="position" />
                 <state_interface name="position" />
             </joint>
-            <joint name="front_left_steering_joint">
+            <joint name="${tf_prefix}front_left_steering_joint">
                 <command_interface name="position"/>
                 <state_interface name="position" />
             </joint>
-            <joint name="rear_right_wheel_joint">
+            <joint name="${tf_prefix}rear_right_wheel_joint">
                 <command_interface name="velocity"/>
                 <state_interface name="position" />
                 <state_interface name="velocity" />
             </joint>
-            <joint name="rear_left_wheel_joint">
+            <joint name="${tf_prefix}rear_left_wheel_joint">
                 <command_interface name="velocity"/>
                 <state_interface name="position" />
                 <state_interface name="velocity" />
             </joint>
-            <joint name="front_right_wheel_joint">
+            <joint name="${tf_prefix}front_right_wheel_joint">
                 <state_interface name="position" />
                 <state_interface name="velocity" />
             </joint>
-            <joint name="front_left_wheel_joint">
+            <joint name="${tf_prefix}front_left_wheel_joint">
                 <state_interface name="position" />
                 <state_interface name="velocity" />
             </joint>

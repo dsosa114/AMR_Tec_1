@@ -1,10 +1,19 @@
 #ifndef VEHICLE_CONTROLLER_HPP
 #define VEHICLE_CONTROLLER_HPP
 
+#include <cmath>
+#include <memory>
+#include <string>
+#include <utility>
+#include <vector>
+
 #include <rclcpp/rclcpp.hpp>
 #include <std_msgs/msg/float64.hpp>
 #include <std_msgs/msg/float64_multi_array.hpp>
 #include <geometry_msgs/msg/vector3_stamped.hpp>
+#include <geometry_msgs/msg/transform_stamped.hpp>
+#include <nav_msgs/msg/odometry.hpp>
+#include <tf2_ros/transform_broadcaster.h>
 
 class VehicleController : public rclcpp::Node
 {
@@ -63,8 +72,23 @@ private:
    */
   void user_command_callback(const geometry_msgs::msg::Vector3Stamped::SharedPtr msg);
 
+  /**
+   * @brief Updates the odometry information and publishes it to the appropriate topic.
+   *
+   * @details This function calculates the vehicle's position and orientation based on the
+   * current wheel velocities and steering angles. It updates the odometry message with
+   * the new position, orientation, and velocity information, and publishes it to the
+   * odometry topic. The function also broadcasts the transform from the odom frame to
+   * the base_link frame for use in other parts of the system.
+   *
+   * @param current_time The current time used for timestamping the odometry message.
+   * @param dt The time difference since the last odometry update [s].
+   */
+  void update_and_publish_odometry(const rclcpp::Time & current_time, double dt);
+
   double timeout_duration_;
   rclcpp::Time last_command_time_;
+  rclcpp::Time last_odom_time_;
 
   double wheel_radius_;
   double max_steering_angle_;
@@ -72,6 +96,14 @@ private:
   double wheelbase_;
   double track_width_;
   std::string user_command_topic_;
+
+  // Odometry frame parameters and state
+  std::string odom_frame_id_;
+  std::string base_frame_id_;
+  bool publish_tf_;
+  double x_;
+  double y_;
+  double theta_;
 
   double steering_angle_;
   double velocity_;
@@ -82,6 +114,8 @@ private:
   rclcpp::Subscription<geometry_msgs::msg::Vector3Stamped>::SharedPtr user_command_subscriber_;
   rclcpp::Publisher<std_msgs::msg::Float64MultiArray>::SharedPtr position_publisher_;
   rclcpp::Publisher<std_msgs::msg::Float64MultiArray>::SharedPtr velocity_publisher_;
+  rclcpp::Publisher<nav_msgs::msg::Odometry>::SharedPtr odom_publisher_;
+  std::unique_ptr<tf2_ros::TransformBroadcaster> tf_broadcaster_;
   rclcpp::TimerBase::SharedPtr timer_;
 };
 

@@ -24,18 +24,21 @@
   <xacro:property name="zed_in_mount_pitch" value="0.1343"/>   <!-- positivo = inclinada hacia abajo -->
   <xacro:property name="zed_in_mount_yaw"   value="0.0"/>
 
-  <material name="mount_orange"><color rgba="0.95 0.55 0.10 1.0"/></material>
-
-  <link name="sensor_mount_link">
+  <link name="${tf_prefix}sensor_mount_link">
+    <xacro:box_inertia m="0.25" l="0.25" w="0.20" h="0.01" o_xyz="0 0 0.005" o_rpy="0 0 0"/>
     <visual>
       <origin xyz="0 0 0.005" rpy="0 0 0"/>
       <geometry><box size="0.25 0.20 0.01"/></geometry>
       <material name="mount_orange"/>
     </visual>
+    <collision>
+      <origin xyz="0 0 0.005" rpy="0 0 0"/>
+      <geometry><box size="0.25 0.20 0.01"/></geometry>
+    </collision>
   </link>
-  <joint name="sensor_mount_joint" type="fixed">
-    <parent link="base_link"/>
-    <child link="sensor_mount_link"/>
+  <joint name="${tf_prefix}sensor_mount_joint" type="fixed">
+    <parent link="${tf_prefix}base_link"/>
+    <child link="${tf_prefix}sensor_mount_link"/>
     <origin xyz="${mount_x} ${mount_y} ${mount_z}" rpy="0 0 0"/>
   </joint>
 

@@ -18,11 +18,13 @@ from launch.actions import (
 from launch.conditions import IfCondition
 from launch.substitutions import LaunchConfiguration
 from launch_ros.actions import Node
+from launch_ros.parameter_descriptions import ParameterFile
 
 
 def launch_setup(context, *args, **kwargs):
     use_sim_time = LaunchConfiguration('use_sim_time')  # .perform(context)
     use_ros_control = LaunchConfiguration('use_ros_control')  # .perform(context)
+    namespace = LaunchConfiguration('namespace')  # .perform(context)
     use_ackermann_controller = LaunchConfiguration('use_ackermann_controller').perform(context)
 
     amr_control_pkg = get_package_share_path('amr_control')
@@ -36,11 +38,16 @@ def launch_setup(context, *args, **kwargs):
     controller_manager_node = Node(
         package='controller_manager',
         executable='ros2_control_node',
-        parameters=[controllers_config_path, {'use_sim_time': use_sim_time}],
+        namespace=namespace,
+        # parameters=[controllers_config_path, {'use_sim_time': use_sim_time}],
+        parameters=[ParameterFile(controllers_config_path, allow_substs=True), {'use_sim_time': use_sim_time}],
+        # We use the tf_prefix as substitution in there, so that's why we keep it as an
+        # argument for this launchfile
         remappings=[
-            ('/ackermann_steering_controller/tf_odometry', '/tf'),
-            ('/ackermann_steering_controller/odometry', '/odom'),
-            ('/ackermann_steering_controller/reference', '/cmd_vel'),
+            # ('robot_description', '/robot_description'),
+            ('ackermann_steering_controller/tf_odometry', '/tf'),
+            ('ackermann_steering_controller/odometry', 'odom'),
+            ('ackermann_steering_controller/reference', 'cmd_vel'),
         ],
         output='screen',
     )
@@ -51,9 +58,10 @@ def launch_setup(context, *args, **kwargs):
         return Node(
             package="controller_manager",
             executable="spawner",
+            namespace=namespace,
             arguments=[
                 "--controller-manager",
-                "/controller_manager",
+                "controller_manager",
                 "--controller-manager-timeout",
                 "60",
             ]
@@ -98,6 +106,18 @@ def generate_launch_description():
             'use_ackermann_controller',
             default_value='true',
             description='Use ackermann controller if true, otherwise use bycicle controller'
+        ),
+        DeclareLaunchArgument(
+            'namespace',
+            default_value='',
+            description='Namespace for the nodes'
+        ),
+        DeclareLaunchArgument(
+            "tf_prefix",
+            default_value="",
+            description="tf_prefix of the joint names, useful for "
+            "multi-robot setup. If changed, also joint names in the controllers' configuration "
+            "have to be updated.",
         ),
 
     ] + [OpaqueFunction(function=launch_setup)])

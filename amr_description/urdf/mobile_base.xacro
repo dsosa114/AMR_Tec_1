@@ -10,9 +10,9 @@
     </inertial>
   </xacro:macro>
 
-  <link name="base_footprint"/>
+  <link name="${tf_prefix}base_footprint"/>
   <link
-    name="base_link">
+    name="${tf_prefix}base_link">
     <inertial>
       <origin
         xyz="-0.103538876994477 0.0222986727626558  0.130202562302216"
@@ -41,11 +41,7 @@
           filename="package://amr_description/meshes/Chasis_link_corrected.STL" />
         </xacro:unless>
       </geometry>
-      <material
-        name="base_color">
-        <color
-          rgba="0.894117647058823 0.894117647058823 0.894117647058823 1" />
-      </material>
+      <material name="base"/>
     </visual>
     <collision>
       <origin
@@ -63,38 +59,38 @@
       </geometry>
     </collision>
   </link>
-  <joint name="base_joint" type="fixed">
-    <parent link="base_footprint"/>
-    <child link="base_link"/>
+  <joint name="${tf_prefix}base_joint" type="fixed">
+    <parent link="${tf_prefix}base_footprint"/>
+    <child link="${tf_prefix}base_link"/>
     <origin xyz="0.0 0.0 0.25" rpy="0.0 0.0 0.0"/>
   </joint>
   
-  <link name="right_steering_link">
+  <link name="${tf_prefix}right_steering_link">
     <xacro:null_inertial/>
   </link>
 
-  <joint name="right_front_position_joint" type="fixed">
-    <parent link="base_link"/>
-    <child link="right_steering_link"/>
+  <joint name="${tf_prefix}right_front_position_joint" type="fixed">
+    <parent link="${tf_prefix}base_link"/>
+    <child link="${tf_prefix}right_steering_link"/>
     <origin
       xyz="0.7137 -0.49047 0.045273"
       rpy="0 0.00030616 ${-pi/2}" />
     <axis xyz="0 0 1" />
   </joint>
 
-  <joint name="front_right_steering_joint" type="revolute">
-    <parent link="right_steering_link"/>
-    <child link="front_right_axle_carrier"/>
+  <joint name="${tf_prefix}front_right_steering_joint" type="revolute">
+    <parent link="${tf_prefix}right_steering_link"/>
+    <child link="${tf_prefix}front_right_axle_carrier"/>
     <axis xyz = "0 0 1"/>
     <limit lower="-0.3" upper="0.3" effort="0.5649" velocity="0.4553"/>
     <!-- <limit lower="-0.3" upper="0.3" effort="0.5649" velocity="0.4553"/> -->
   </joint>
-  <link name="front_right_axle_carrier">
+  <link name="${tf_prefix}front_right_axle_carrier">
     <xacro:null_inertial/>
   </link>
 
   <link
-    name="front_right_wheel_link">
+    name="${tf_prefix}front_right_wheel_link">
     <inertial>
       <origin
         xyz="-0.00566401631473373 9.90724435080415E-05 -0.000271963367299288"
@@ -123,11 +119,7 @@
           filename="package://amr_description/meshes/front_right_wheel_link.STL" />
         </xacro:unless>
       </geometry>
-      <material
-        name="wheel_color">
-        <color
-          rgba="0.894117647058823 0.894117647058823 0.894117647058823 1" />
-      </material>
+      <material name="wheel_color"/>
     </visual>
     <collision>
       <origin
@@ -146,48 +138,48 @@
     </collision>
   </link>
   <joint
-    name="front_right_wheel_joint"
+    name="${tf_prefix}front_right_wheel_joint"
     type="continuous">
     <!-- <origin
       xyz="0.7137 -0.49047 0.045273"
       rpy="0 0.00030616 ${-pi/2}" /> -->
     <parent
-      link="front_right_axle_carrier" />
+      link="${tf_prefix}front_right_axle_carrier" />
     <child
-      link="front_right_wheel_link" />
+      link="${tf_prefix}front_right_wheel_link" />
     <axis
       xyz="-1 0 0" />
     <dynamics
       damping="0.5"
       friction="1" />
-    <mimic joint="rear_right_wheel_joint" multiplier="1.0" offset="0"/>
+    <mimic joint="${tf_prefix}rear_right_wheel_joint" multiplier="1.0" offset="0"/>
   </joint>
 
-  <link name="left_steering_link">
+  <link name="${tf_prefix}left_steering_link">
     <xacro:null_inertial/>
   </link>
 
-  <joint name="left_front_position_joint" type="fixed">
-    <parent link="base_link"/>
-    <child link="left_steering_link"/>
+  <joint name="${tf_prefix}left_front_position_joint" type="fixed">
+    <parent link="${tf_prefix}base_link"/>
+    <child link="${tf_prefix}left_steering_link"/>
     <origin
       xyz="0.71363 0.48953 0.044772"
       rpy="0 0.00030616 ${pi/2}" />
     <axis xyz="0 0 1" />
   </joint>
 
-  <joint name="front_left_steering_joint" type="revolute">
-    <parent link="left_steering_link"/>
-    <child link="front_left_axle_carrier"/>
+  <joint name="${tf_prefix}front_left_steering_joint" type="revolute">
+    <parent link="${tf_prefix}left_steering_link"/>
+    <child link="${tf_prefix}front_left_axle_carrier"/>
     <axis xyz = "0 0 1"/>
     <limit lower="-0.3" upper="0.3" effort="0.5649" velocity="0.4553"/>
     <!-- <limit lower="-0.3" upper="0.3" effort="0.5649" velocity="0.4553"/> -->
   </joint>
-  <link name="front_left_axle_carrier">
+  <link name="${tf_prefix}front_left_axle_carrier">
     <xacro:null_inertial/>
   </link>
   <link
-    name="front_left_wheel_link">
+    name="${tf_prefix}front_left_wheel_link">
     <inertial>
       <origin
         xyz="0.00566402902001811 0.000174876625691156 0.000230333408740846"
@@ -216,11 +208,7 @@
           filename="package://amr_description/meshes/front_left_wheel_link.STL" />
         </xacro:unless>
       </geometry>
-      <material
-        name="wheel_color">
-        <color
-          rgba="0.894117647058823 0.894117647058823 0.894117647058823 1" />
-      </material>
+      <material name="wheel_color"/>
     </visual>
     <collision>
       <origin
@@ -239,24 +227,24 @@
     </collision>
   </link>
   <joint
-    name="front_left_wheel_joint"
+    name="${tf_prefix}front_left_wheel_joint"
     type="continuous">
     <!-- <origin
       xyz="-0.48953 0.71363 0.044772"
       rpy="0 0.00030616 0" /> -->
     <parent
-      link="front_left_axle_carrier" />
+      link="${tf_prefix}front_left_axle_carrier" />
     <child
-      link="front_left_wheel_link" />
+      link="${tf_prefix}front_left_wheel_link" />
     <axis
       xyz="1 0 0" />
     <dynamics
       damping="0.5"
       friction="1" />
-    <mimic joint="rear_left_wheel_joint" multiplier="1.0" offset="0"/>
+    <mimic joint="${tf_prefix}rear_left_wheel_joint" multiplier="1.0" offset="0"/>
   </joint>
   <link
-    name="rear_right_wheel_link">
+    name="${tf_prefix}rear_right_wheel_link">
     <inertial>
       <origin
         xyz="-0.00566416893167465 -0.000175443022534916 0.000226429859826904"
@@ -285,11 +273,7 @@
           filename="package://amr_description/meshes/rear_right_wheel_link.STL" />
         </xacro:unless>
       </geometry>
-      <material
-        name="wheel_color">
-        <color
-          rgba="0.894117647058823 0.894117647058823 0.894117647058823 1" />
-      </material>
+      <material name="wheel_color"/>
     </visual>
     <collision>
       <origin
@@ -308,15 +292,15 @@
     </collision>
   </link>
   <joint
-    name="rear_right_wheel_joint"
+    name="${tf_prefix}rear_right_wheel_joint"
     type="continuous">
     <origin
       xyz="-0.686 -0.44847 0.038273"
       rpy="0 0.00030616 -${pi/2}" />
     <parent
-      link="base_link" />
+      link="${tf_prefix}base_link" />
     <child
-      link="rear_right_wheel_link" />
+      link="${tf_prefix}rear_right_wheel_link" />
     <axis
       xyz="-1 0 -0.00030616" />
     <dynamics
@@ -324,7 +308,7 @@
       friction="1" />
   </joint>
   <link
-    name="rear_left_wheel_link">
+    name="${tf_prefix}rear_left_wheel_link">
     <inertial>
       <origin
         xyz="0.00566398917654387 0.000167290260409625 0.000236661415633888"
@@ -353,11 +337,7 @@
           filename="package://amr_description/meshes/rear_left_wheel_link.STL" />
         </xacro:unless>
       </geometry>
-      <material
-        name="wheel_color">
-        <color
-          rgba="0.894117647058823 0.894117647058823 0.894117647058823 1" />
-      </material>
+      <material name="wheel_color"/>
     </visual>
     <collision>
       <origin
@@ -376,15 +356,15 @@
     </collision>
   </link>
   <joint
-    name="rear_left_wheel_joint"
+    name="${tf_prefix}rear_left_wheel_joint"
     type="continuous">
     <origin
       xyz="-0.68637 0.44753 0.038266"
       rpy="0 0.00030616 ${pi/2}" />
     <parent
-      link="base_link" />
+      link="${tf_prefix}base_link" />
     <child
-      link="rear_left_wheel_link" />
+      link="${tf_prefix}rear_left_wheel_link" />
     <axis
       xyz="1 0 0.00030616" />
     <dynamics

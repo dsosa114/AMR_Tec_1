@@ -232,6 +232,8 @@ The bringup launch file:
 | `geometry_msgs` | build, link | Twist, Vector3Stamped message types |
 | `sensor_msgs` | build, link | Joy message type for joystick input |
 | `std_msgs` | build | Standard message types |
+| `nav_msgs` | build, link | Odometry message type |
+| `tf2_ros` | build, link | Odometry transform broadcaster |
 
 ## Notes
 

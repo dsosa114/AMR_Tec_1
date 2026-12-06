@@ -1,63 +1,67 @@
-controller_manager:
-  ros__parameters:
+/**:
+  controller_manager:
+    ros__parameters:
 
-    update_rate: 50
+      update_rate: 50
 
-    joint_state_broadcaster:
-      type: joint_state_broadcaster/JointStateBroadcaster
+      joint_state_broadcaster:
+        type: joint_state_broadcaster/JointStateBroadcaster
 
-    ackermann_steering_controller:
-      type: ackermann_steering_controller/AckermannSteeringController
+      ackermann_steering_controller:
+        type: ackermann_steering_controller/AckermannSteeringController
 
-    forward_velocity_controller:
-      type: forward_command_controller/ForwardCommandController
+      forward_velocity_controller:
+        type: forward_command_controller/ForwardCommandController
 
-    forward_position_controller:
-      type: forward_command_controller/ForwardCommandController
+      forward_position_controller:
+        type: forward_command_controller/ForwardCommandController
 
-ackermann_steering_controller:
-  ros__parameters:
-    #<!-- Important -->
-    #<!-- These parameters still need physical validation -->  
-    steering_track_width: 0.98 # Can take into account the kingpin of the tire.
-    traction_track_width: 0.896
-    wheelbase: 1.4
-    traction_wheels_radius: 0.288
+/**:
+  ackermann_steering_controller:
+    ros__parameters:
+      #<!-- Important -->
+      #<!-- These parameters still need physical validation -->  
+      steering_track_width: 0.98 # Can take into account the kingpin of the tire.
+      traction_track_width: 0.896
+      wheelbase: 1.4
+      traction_wheels_radius: 0.288
 
-    traction_joints_names: ['rear_right_wheel_joint', 'rear_left_wheel_joint']
-    steering_joints_names: ['front_right_steering_joint', 'front_left_steering_joint']
+      traction_joints_names: ['$(var tf_prefix)rear_right_wheel_joint', '$(var tf_prefix)rear_left_wheel_joint']
+      steering_joints_names: ['$(var tf_prefix)front_right_steering_joint', '$(var tf_prefix)front_left_steering_joint']
 
-    reference_timeout: 1.0
-    open_loop: false
-    reduce_wheel_speed_until_steering_reached: false
-    velocity_rolling_window_size: 10
-    base_frame_id: base_footprint
-    odom_frame_id: odom
-    enable_odom_tf: true
-    twist_covariance_diagonal: [0.0, 7.0, 14.0, 21.0, 28.0, 35.0]
-    pose_covariance_diagonal: [0.0, 7.0, 14.0, 21.0, 28.0, 35.0]
-    position_feedback: false
+      reference_timeout: 1.0
+      open_loop: false
+      reduce_wheel_speed_until_steering_reached: false
+      velocity_rolling_window_size: 10
+      base_frame_id: $(var tf_prefix)base_footprint
+      odom_frame_id: $(var tf_prefix)odom
+      enable_odom_tf: true
+      twist_covariance_diagonal: [0.0, 7.0, 14.0, 21.0, 28.0, 35.0]
+      pose_covariance_diagonal: [0.0, 7.0, 14.0, 21.0, 28.0, 35.0]
+      position_feedback: false
 
-forward_velocity_controller:
-  ros__parameters:
-    joints:
-      - rear_right_wheel_joint
-      - rear_left_wheel_joint
-    interface_name: velocity
-    command_interfaces:
-      - velocity
-    state_interfaces:
-      - position
-      - velocity
+/**:
+  forward_velocity_controller:
+    ros__parameters:
+      joints:
+        - $(var tf_prefix)rear_right_wheel_joint
+        - $(var tf_prefix)rear_left_wheel_joint
+      interface_name: velocity
+      command_interfaces:
+        - velocity
+      state_interfaces:
+        - position
+        - velocity
 
-forward_position_controller:
-  ros__parameters:
-    joints:
-      - front_left_steering_joint
-      - front_right_steering_joint
-    interface_name: position
-    command_interfaces:
-      - position
-    state_interfaces:
-      - position
-      - velocity    
+/**:
+  forward_position_controller:
+    ros__parameters:
+      joints:
+        - $(var tf_prefix)front_left_steering_joint
+        - $(var tf_prefix)front_right_steering_joint
+      interface_name: position
+      command_interfaces:
+        - position
+      state_interfaces:
+        - position
+        - velocity    

@@ -4,11 +4,15 @@ VehicleController::VehicleController(const double timer_period, const double tim
 : Node{"vehicle_controller"},
   timeout_duration_{timeout_duration},
   last_command_time_{get_clock()->now()},
+  last_odom_time_{get_clock()->now()},
   wheel_radius_{0.0},
   max_steering_angle_{0.0},
   max_velocity_{0.0},
   wheelbase_{0.0},
   track_width_{0.0},
+  x_{0.0},
+  y_{0.0},
+  theta_{0.0},
   steering_angle_{0.0},
   velocity_{0.0},
   wheel_angular_velocity_{0.0, 0.0},
@@ -20,8 +24,10 @@ VehicleController::VehicleController(const double timer_period, const double tim
   declare_parameter<double>("max_velocity", 0.0);
   declare_parameter<double>("wheelbase", 0.0);
   declare_parameter<double>("track_width", 0.0);
-  declare_parameter<std::string>("user_command_topic", "/amr_tec1/user_command");
-
+  declare_parameter<std::string>("user_command_topic", "user_command");
+  declare_parameter<std::string>("odom_frame_id", "odom");
+  declare_parameter<std::string>("base_frame_id", "base_footprint");
+  declare_parameter<bool>("publish_tf", true);
   // Get parameters on startup
   get_parameter("wheel_radius", wheel_radius_);
   get_parameter("max_steering_angle", max_steering_angle_);
@@ -29,18 +35,25 @@ VehicleController::VehicleController(const double timer_period, const double tim
   get_parameter("wheelbase", wheelbase_);
   get_parameter("track_width", track_width_);
   get_parameter("user_command_topic", user_command_topic_);
+  get_parameter("odom_frame_id", odom_frame_id_);
+  get_parameter("base_frame_id", base_frame_id_);
+  get_parameter("publish_tf", publish_tf_);
 
   // Subscribers
   user_command_subscriber_ = create_subscription<geometry_msgs::msg::Vector3Stamped>(
-    "/amr_tec1/user_command", 10,
+    user_command_topic_, 10,
     std::bind(&VehicleController::user_command_callback, this, std::placeholders::_1));
 
-  // Publishers
+  // Publishers & TF Broadcaster
   position_publisher_ = create_publisher<std_msgs::msg::Float64MultiArray>(
-    "/forward_position_controller/commands", 10);
+    "forward_position_controller/commands", 10);
 
   velocity_publisher_ = create_publisher<std_msgs::msg::Float64MultiArray>(
-    "/forward_velocity_controller/commands", 10);
+    "forward_velocity_controller/commands", 10);
+
+  odom_publisher_ = create_publisher<nav_msgs::msg::Odometry>(
+    "odom", 10);
+  tf_broadcaster_ = std::make_unique<tf2_ros::TransformBroadcaster>(*this);
 
   // Timer loop
   timer_ = create_wall_timer(
@@ -125,13 +138,100 @@ std::pair<double, double> VehicleController::rear_differential_velocity()
   return std::make_pair(right_wheel_velocity, left_wheel_velocity);
 }
 
+void VehicleController::update_and_publish_odometry(
+  const rclcpp::Time & current_time, const double dt)
+{
+  // Recover actual linear velocity at rear-axle center (accounts for differential scaling)
+  const double v_right = wheel_angular_velocity_[0] * wheel_radius_;
+  const double v_left = wheel_angular_velocity_[1] * wheel_radius_;
+  const double linear_velocity = 0.5 * (v_right + v_left);
+
+  // Ackermann bicycle model angular velocity
+  double angular_velocity{0.0};
+  if (wheelbase_ > 1e-6 && std::abs(steering_angle_) > 1e-3) {
+    angular_velocity = (linear_velocity / wheelbase_) * std::tan(steering_angle_);
+  }
+
+  // Runge-Kutta 2nd-order (midpoint) integration
+  if (dt > 0.0 && dt < 1.0) {
+    const double mid_theta = theta_ + 0.5 * angular_velocity * dt;
+    x_ += linear_velocity * std::cos(mid_theta) * dt;
+    y_ += linear_velocity * std::sin(mid_theta) * dt;
+    theta_ = std::atan2(
+      std::sin(theta_ + angular_velocity * dt),
+      std::cos(theta_ + angular_velocity * dt));
+  }
+
+  const double qz = std::sin(theta_ / 2.0);
+  const double qw = std::cos(theta_ / 2.0);
+
+  // 1. Broadcast TF (odom -> base_footprint)
+  if (publish_tf_) {
+    geometry_msgs::msg::TransformStamped t;
+    t.header.stamp = current_time;
+    t.header.frame_id = odom_frame_id_;
+    t.child_frame_id = base_frame_id_;
+    t.transform.translation.x = x_;
+    t.transform.translation.y = y_;
+    t.transform.translation.z = 0.0;
+    t.transform.rotation.x = 0.0;
+    t.transform.rotation.y = 0.0;
+    t.transform.rotation.z = qz;
+    t.transform.rotation.w = qw;
+
+    tf_broadcaster_->sendTransform(t);
+  }
+
+  // 2. Publish /odom message
+  nav_msgs::msg::Odometry odom;
+  odom.header.stamp = current_time;
+  odom.header.frame_id = odom_frame_id_;
+  odom.child_frame_id = base_frame_id_;
+
+  odom.pose.pose.position.x = x_;
+  odom.pose.pose.position.y = y_;
+  odom.pose.pose.position.z = 0.0;
+  odom.pose.pose.orientation.x = 0.0;
+  odom.pose.pose.orientation.y = 0.0;
+  odom.pose.pose.orientation.z = qz;
+  odom.pose.pose.orientation.w = qw;
+
+  // Diagonal pose covariance (x, y, z, roll, pitch, yaw)
+  odom.pose.covariance[0] = 0.01;
+  odom.pose.covariance[7] = 0.01;
+  odom.pose.covariance[14] = 1e6;
+  odom.pose.covariance[21] = 1e6;
+  odom.pose.covariance[28] = 1e6;
+  odom.pose.covariance[35] = 0.03;
+
+  // Body-frame velocities in child_frame_id
+  odom.twist.twist.linear.x = linear_velocity;
+  odom.twist.twist.linear.y = 0.0;
+  odom.twist.twist.angular.z = angular_velocity;
+
+  // Diagonal twist covariance (vx, vy, vz, vroll, vpitch, vyaw)
+  odom.twist.covariance[0] = 0.01;
+  odom.twist.covariance[7] = 1e6;
+  odom.twist.covariance[14] = 1e6;
+  odom.twist.covariance[21] = 1e6;
+  odom.twist.covariance[28] = 1e6;
+  odom.twist.covariance[35] = 0.03;
+
+  odom_publisher_->publish(odom);
+}
+
 void VehicleController::timer_callback()
 {
   const auto current_time{get_clock()->now()};
+  const double dt = (current_time - last_odom_time_).seconds();
+  last_odom_time_ = current_time;
+
   const auto command_elapsed_time{(current_time - last_command_time_).nanoseconds()};
 
   // Reset steering angle and velocity to zero if timeout
   if (command_elapsed_time > timeout_duration_) {
+    velocity_ = 0.0;
+    steering_angle_ = 0.0;
     wheel_steering_angle_ = {0.0, 0.0};
     wheel_angular_velocity_ = {0.0, 0.0};
   }
@@ -145,6 +245,9 @@ void VehicleController::timer_callback()
   std_msgs::msg::Float64MultiArray velocity_msg;
   velocity_msg.data = wheel_angular_velocity_;
   velocity_publisher_->publish(velocity_msg);
+
+  // Integrate kinematics and publish /odom + TF
+  update_and_publish_odometry(current_time, dt);
 }
 
 void VehicleController::user_command_callback(

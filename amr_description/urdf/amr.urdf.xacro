@@ -1,24 +1,30 @@
 <?xml version="1.0"?>
-<robot name="amr_tec_1" xmlns:xacro="http://www.ros.org/wiki/xacro">
+<robot name="amr_tec_platform" xmlns:xacro="http://www.ros.org/wiki/xacro">
+
+    <xacro:arg name="prefix" default="" />
+    <xacro:arg name="namespace" default="" />
     <xacro:arg name="use_abs_path" default="false"/>
     <xacro:arg name="use_ros_control" default="false"/>
     <xacro:arg name="use_mock_system" default="true"/>
     <xacro:arg name="gz_sim" default="true"/>
 
+    <xacro:property name="tf_prefix" value="$(arg prefix)" />
+    <xacro:property name="ns" value="$(arg namespace)" />
     <xacro:property name="use_abs_path" value="$(arg use_abs_path)" />
     
-    <xacro:include filename="$(find amr_description)/urdf/sensor_mount.xacro"/>
-    <xacro:include filename="$(find amr_description)/urdf/mobile_base.xacro"/>
-    <xacro:include filename="$(find amr_description)/urdf/imu_bno055.xacro"/>
-    <xacro:include filename="$(find amr_description)/urdf/lidar_velodyne_vlp16.xacro"/>
-    <xacro:include filename="$(find amr_description)/urdf/stereocamera_zed2i.xacro"/>
-    <xacro:include filename="$(find amr_description)/urdf/gnss_rtk_ublox_zed_f9p.xacro"/>
+    <xacro:include filename="$(find amr_description)/urdf/common_properties.xacro" />
+    <xacro:include filename="$(find amr_description)/urdf/mobile_base.xacro" />
+    <xacro:include filename="$(find amr_description)/urdf/imu_bno055.xacro" />
+    <xacro:include filename="$(find amr_description)/urdf/sensor_mount.xacro" />
+    <xacro:include filename="$(find amr_description)/urdf/lidar_velodyne_vlp16.xacro" />
+    <xacro:include filename="$(find amr_description)/urdf/stereocamera_zed2i.xacro" />
+    <xacro:include filename="$(find amr_description)/urdf/gnss_rtk_ublox_zed_f9p.xacro" />
     <xacro:include filename="$(find amr_description)/urdf/mobile_base_gazebo.xacro" />
     <xacro:include filename="$(find amr_description)/urdf/mobile_base_ros2_control.xacro" />
 
     <xacro:gz_sim_plugins use_ros_control="$(arg use_ros_control)" />
     <xacro:if value="$(arg use_ros_control)">
-        <xacro:mobile_base_ros2_control name="AMRTecHardwareInterface" gz_sim="$(arg gz_sim)" use_mock_system="$(arg use_mock_system)" />
+        <xacro:mobile_base_ros2_control name="AMRTecHardwareInterface" tf_prefix="${tf_prefix}" gz_sim="$(arg gz_sim)" use_mock_system="$(arg use_mock_system)" />
     </xacro:if>
     
 </robot>

@@ -17,6 +17,7 @@ from launch.actions import DeclareLaunchArgument
 
 def generate_launch_description():
     use_sim_time = LaunchConfiguration('use_sim_time')
+    namespace = LaunchConfiguration('namespace')
 
     amr_control_pkg = get_package_share_path('amr_control')
 
@@ -29,6 +30,7 @@ def generate_launch_description():
     joy_node = Node(
         package='joy',
         executable='joy_node',
+        namespace=namespace,
         parameters=[{'use_sim_time': use_sim_time}],
         output='screen'
     )
@@ -36,6 +38,7 @@ def generate_launch_description():
     joystick_controller_node = Node(
         package='amr_control',
         executable='joystick_controller',
+        namespace=namespace,
         parameters=[ego_params_path, {'use_sim_time': use_sim_time}],
         output='screen'
     )
@@ -45,6 +48,11 @@ def generate_launch_description():
             'use_sim_time',
             default_value='false',
             description='Use simulation (Gazebo) clock if true'
+        ),
+        DeclareLaunchArgument(
+            'namespace',
+            default_value='',
+            description='Namespace for the nodes'
         ),
         joy_node,
         joystick_controller_node,
