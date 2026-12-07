@@ -85,8 +85,6 @@
     <axis
       xyz="0 0 0" />
   </joint> -->
-<<<<<<< HEAD
-
   <xacro:if value="$(arg gz_sim)">
     <gazebo reference="Lidar-link">
       <sensor name="velodyne-vlp16" type="gpu_lidar">
@@ -126,6 +124,4 @@
       </sensor>
     </gazebo>
   </xacro:if>
-=======
->>>>>>> origin/main
 </robot>
