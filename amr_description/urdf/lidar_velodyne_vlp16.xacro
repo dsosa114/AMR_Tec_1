@@ -85,4 +85,47 @@
     <axis
       xyz="0 0 0" />
   </joint> -->
+<<<<<<< HEAD
+
+  <xacro:if value="$(arg gz_sim)">
+    <gazebo reference="Lidar-link">
+      <sensor name="velodyne-vlp16" type="gpu_lidar">
+        <always_on>true</always_on>
+        <pose>0 0 0 0 0 0</pose>
+        <update_rate>10</update_rate>
+        <visualize>true</visualize>
+        <topic>scan</topic>
+        <gz_frame_id>Lidar-link</gz_frame_id>
+        <!-- <frame_id>lidar_link</frame_id> -->
+        <lidar>
+            <scan>
+                <horizontal>
+                    <samples>1800</samples>
+                    <resolution>1.0</resolution>
+                    <min_angle>0.0</min_angle>
+                    <max_angle>6.283185</max_angle>
+                </horizontal>
+                <vertical>
+                    <samples>16</samples>
+                    <resolution>1.0</resolution>
+                    <min_angle>-${15.0*pi/180.0}</min_angle>
+                    <max_angle>${15.0*pi/180.0}</max_angle>
+                </vertical>
+            </scan>
+            <range>
+                <min>0.3</min>
+                <max>100.0</max>
+                <resolution>0.001</resolution>
+            </range>
+            <noise>
+                <type>gaussian</type>
+                <mean>0.0</mean>
+                <stddev>0.01</stddev>
+            </noise>
+        </lidar>
+      </sensor>
+    </gazebo>
+  </xacro:if>
+=======
+>>>>>>> origin/main
 </robot>

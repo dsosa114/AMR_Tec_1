@@ -23,18 +23,18 @@
       <geometry>
         <xacro:if value="${use_abs_path}">
           <mesh
-          filename="file://$(find amr_description)/meshes/ZED_link.STL" />
+          filename="file://$(find amr_description)/meshes/ZED_2i_link.dae" />
         </xacro:if>
         <xacro:unless value="${use_abs_path}">
           <mesh
-          filename="package://amr_description/meshes/ZED_link.STL" />
+          filename="package://amr_description/meshes/ZED_2i_link.dae" />
         </xacro:unless>
       </geometry>
-      <material
+      <!-- <material
         name="">
         <color
           rgba="0.894117647058823 0.894117647058823 0.894117647058823 1" />
-      </material>
+      </material> -->
     </visual>
     <collision>
       <origin
@@ -43,11 +43,11 @@
       <geometry>
         <xacro:if value="${use_abs_path}">
           <mesh
-          filename="file://$(find amr_description)/meshes/ZED_link.STL" />
+          filename="file://$(find amr_description)/meshes/ZED_2i_link.STL" scale="0.001 0.001 0.001"/>
         </xacro:if>
         <xacro:unless value="${use_abs_path}">
           <mesh
-          filename="package://amr_description/meshes/ZED_link.STL" />
+          filename="package://amr_description/meshes/ZED_2i_link.STL" scale="0.001 0.001 0.001"/>
         </xacro:unless>
       </geometry>
     </collision>
@@ -82,5 +82,26 @@
       link="${tf_prefix}ZED_link" />
     <axis
       xyz="0 0 0" />
+  </joint> -->
+
+  <link name="camera_left_optical_link"/>
+  <joint name="camera_left_optical_joint" type="fixed">
+    <!-- these values have to be these values otherwise the gazebo camera
+        image won't be aligned properly with the frame it is supposedly
+        originating from -->
+    <!-- Values based on the Green QCar -->
+    <origin xyz="0.01315  0.06  0.01513" rpy="${-pi/2} 0 ${-pi/2}"/>
+    <parent link="ZED_link"/>
+    <child link="camera_left_optical_link"/>
+  </joint>
+
+  <link name="camera_right_optical_link"/>
+  <joint name="camera_right_optical_joint" type="fixed">
+    <!-- these values have to be these values otherwise the gazebo camera
+        image won't be aligned properly with the frame it is supposedly
+        originating from -->
+    <origin xyz="0.01315  -0.06  0.01513" rpy="${-pi/2} 0 ${-pi/2}"/>
+    <parent link="ZED_link"/>
+    <child link="camera_right_optical_link"/>
   </joint> -->
 </robot>

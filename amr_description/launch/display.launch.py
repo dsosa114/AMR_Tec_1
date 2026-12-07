@@ -14,6 +14,7 @@ def generate_launch_description():
     use_jsp_gui = LaunchConfiguration('use_jsp_gui')
     use_ros_control = LaunchConfiguration('use_ros_control')
     use_mock_system = LaunchConfiguration('use_mock_system')
+    use_abs_path = LaunchConfiguration('use_abs_path')
 
     urdf_path = os.path.join(get_package_share_path('amr_description'),
                              'urdf', 'amr.urdf.xacro')
@@ -28,6 +29,9 @@ def generate_launch_description():
                                                 ' ',
                                                 'use_mock_system:=',
                                                 use_mock_system,
+                                                ' ',
+                                                'use_abs_path:=',
+                                                use_abs_path,
                                                 ]), value_type=str)
 
     robot_state_publisher_node = Node(
@@ -71,6 +75,11 @@ def generate_launch_description():
             'use_mock_system',
             default_value='true',
             description='Activate mock system if true'
+        ),
+        DeclareLaunchArgument(
+            'use_abs_path',
+            default_value='false',
+            description='Use absolute path for xacro if true'
         ),
         robot_state_publisher_node,
         joint_state_publisher_gui_node,
