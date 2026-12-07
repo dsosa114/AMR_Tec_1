@@ -93,9 +93,16 @@
 
     <gazebo>
       <!-- Gazebo Plugins -->
+      <!-- Plugin for sensors: Cameras and Lidar -->
+      <plugin filename="gz-sim-sensors-system" name="gz::sim::systems::Sensors">
+          <render_engine>ogre2</render_engine>
+      </plugin> 
+      <plugin filename="gz-sim-imu-system" name="gz::sim::systems::Imu" />
+      <plugin filename="gz-sim-magnetometer-system" name="gz::sim::systems::Magnetometer"></plugin>
+      <!-- Control plugins -->
       <xacro:if value="${use_ros_control}">
           <plugin name="gz_ros2_control::GazeboSimROS2ControlPlugin" filename="gz_ros2_control-system">
-              <parameters>$(find amr_description)/config/ros2_controllers.yaml</parameters>
+              <parameters>$(find amr_simulation)/config/gz_controllers.yaml</parameters>
               <ros>
                 <namespace>${ns}</namespace>
               </ros>
