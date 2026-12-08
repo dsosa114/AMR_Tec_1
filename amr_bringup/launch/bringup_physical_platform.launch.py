@@ -85,7 +85,10 @@ def generate_launch_description():
         executable='ackermann_to_bicycle_controller',
         namespace=namespace,
         # parameters=[ego_params_path, {'use_sim_time': use_sim_time}],
-        parameters=[ParameterFile(ego_params_path, allow_substs=True), {'use_sim_time': use_sim_time}],
+        parameters=[
+            ParameterFile(ego_params_path, allow_substs=True),
+            {'use_sim_time': use_sim_time},
+        ],
         output='screen',
         condition=UnlessCondition(use_ackermann)
     )

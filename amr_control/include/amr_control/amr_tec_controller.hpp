@@ -31,7 +31,7 @@ public:
   AmrTecController() = default;
 
   controller_interface::InterfaceConfiguration command_interface_configuration() const override;
-  controller_interface::InterfaceConfiguration state_interface_configuration() const override; 
+  controller_interface::InterfaceConfiguration state_interface_configuration() const override;
 
   controller_interface::CallbackReturn on_init() override;
   controller_interface::CallbackReturn on_configure(
@@ -54,7 +54,7 @@ private:
     double meas_v_left, double meas_v_right,
     double meas_steer_left, double meas_steer_right);
 
-  std::string tf_prefix_;  
+  std::string tf_prefix_;
   // Joint names
   std::string front_left_steering_joint_;
   std::string front_right_steering_joint_;
