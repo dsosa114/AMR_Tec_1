@@ -1,4 +1,4 @@
-frequency: 30.0
+frequency: 100.0
 sensor_timeout: 0.1
 transform_time_offset: 0.0
 transform_timeout: 0.0
