@@ -5,7 +5,7 @@
     <inertial>
       <origin
         xyz="4.01008458317514E-07 0.000992634620824995 -0.00109846133983421"
-        rpy="0 0.00030616 ${-pi/2}" />
+        rpy="0 0 0" />
       <mass
         value="0.170322699192855" />
       <inertia
@@ -19,7 +19,7 @@
     <visual>
       <origin
         xyz="0 0 0"
-        rpy="0 0.00030616 ${-pi/2}" />
+        rpy="0 0 0" />
       <geometry>
         <xacro:if value="${use_abs_path}">
           <mesh
@@ -39,7 +39,7 @@
     <collision>
       <origin
         xyz="0 0 0"
-        rpy="0 0.00030616 ${-pi/2}" />
+        rpy="0 0 0" />
       <geometry>
         <xacro:if value="${use_abs_path}">
           <mesh
@@ -103,5 +103,5 @@
     <origin xyz="0.01315  -0.06  0.01513" rpy="${-pi/2} 0 ${-pi/2}"/>
     <parent link="ZED_link"/>
     <child link="camera_right_optical_link"/>
-  </joint> -->
+  </joint>
 </robot>
