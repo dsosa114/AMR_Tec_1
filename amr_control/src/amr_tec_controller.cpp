@@ -37,7 +37,7 @@ controller_interface::CallbackReturn AmrTecController::on_init()
 controller_interface::CallbackReturn AmrTecController::on_configure(
   const rclcpp_lifecycle::State & /*previous_state*/)
 {
-  tf_prefix_ = get_node()->get_parameter("tf_prefix").as_string();  
+  tf_prefix_ = get_node()->get_parameter("tf_prefix").as_string();
   front_left_steering_joint_ = get_node()->get_parameter("front_left_steering_joint").as_string();
   front_right_steering_joint_ = get_node()->get_parameter("front_right_steering_joint").as_string();
   rear_left_wheel_joint_ = get_node()->get_parameter("rear_left_wheel_joint").as_string();
@@ -66,12 +66,14 @@ controller_interface::CallbackReturn AmrTecController::on_configure(
 
   auto odom_pub = get_node()->create_publisher<nav_msgs::msg::Odometry>(
     "~/odom", rclcpp::SystemDefaultsQoS());
-  rt_odom_pub_ = std::make_shared<realtime_tools::RealtimePublisher<nav_msgs::msg::Odometry>>(odom_pub);
+  rt_odom_pub_ = std::make_shared<realtime_tools::RealtimePublisher<nav_msgs::msg::Odometry>>(
+    odom_pub);
 
   if (publish_tf_) {
     auto tf_pub = get_node()->create_publisher<tf2_msgs::msg::TFMessage>(
       "/tf", rclcpp::SystemDefaultsQoS());
-    rt_tf_pub_ = std::make_shared<realtime_tools::RealtimePublisher<tf2_msgs::msg::TFMessage>>(tf_pub);
+    rt_tf_pub_ = std::make_shared<realtime_tools::RealtimePublisher<tf2_msgs::msg::TFMessage>>(
+      tf_pub);
     rt_tf_pub_->msg_.transforms.resize(1);
   }
 
@@ -258,7 +260,7 @@ void AmrTecController::update_and_publish_odometry(
   const double avg_cot = 0.5 * (
     (1.0 / std::tan(meas_steer_left)) + (1.0 / std::tan(meas_steer_right)));
   if (std::abs(meas_steer_left) > 1e-4 && std::abs(meas_steer_right) > 1e-4 &&
-      std::abs(avg_cot) > 1e-4)
+    std::abs(avg_cot) > 1e-4)
   {
     virtual_steering_angle = std::atan(1.0 / avg_cot);
   }

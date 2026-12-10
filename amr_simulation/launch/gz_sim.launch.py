@@ -1,12 +1,12 @@
 from launch import LaunchDescription
-from launch.actions import IncludeLaunchDescription, ExecuteProcess, RegisterEventHandler, DeclareLaunchArgument, OpaqueFunction, SetEnvironmentVariable
+from launch.actions import (
+    DeclareLaunchArgument, IncludeLaunchDescription, OpaqueFunction, SetEnvironmentVariable
+)
 from launch.launch_description_sources import PythonLaunchDescriptionSource
 from launch.conditions import IfCondition
 from launch_ros.parameter_descriptions import ParameterValue
-from launch_ros.actions import Node, ComposableNodeContainer
-from launch_ros.descriptions import ComposableNode
+from launch_ros.actions import Node
 from launch.substitutions import Command, LaunchConfiguration
-from launch.event_handlers import OnProcessExit
 import os
 from ament_index_python.packages import get_package_share_path, get_package_share_directory
 
@@ -27,11 +27,11 @@ def nodes_to_execute(context, *args, **kwargs):
                              'urdf', 'amr.urdf.xacro')
 
     rviz_config_path = os.path.join(get_package_share_path('amr_simulation'),
-                             'rviz', 'config.rviz')
+                                    'rviz', 'config.rviz')
 
     bridge_config_path = os.path.join(get_package_share_path('amr_simulation'),
-                                     'config', 'gz_bridge.yaml')
-    
+                                      'config', 'gz_bridge.yaml')
+
     # ekf_param_path = os.path.join(get_package_share_path('amr_simulation'),
     #                              'config', 'ekf.yaml')
 
@@ -58,7 +58,7 @@ def nodes_to_execute(context, *args, **kwargs):
          " ",
          "namespace:=",
          namespace,
-        ]), value_type=str)
+         ]), value_type=str)
 
     robot_state_publisher_node = Node(
         package="robot_state_publisher",
@@ -81,7 +81,7 @@ def nodes_to_execute(context, *args, **kwargs):
         PythonLaunchDescriptionSource([
             gazebo_launch_path,
             '/gz_sim.launch.py'
-        ]), launch_arguments={'gz_args':f'empty.sdf -r -v 4'}.items()
+        ]), launch_arguments={'gz_args': 'empty.sdf -r -v 4'}.items()
         # Default --physics-engine is: gz-physics-dartsim-plugin'
         # --physics-engine gz-physics-bullet-featherstone-plugin
     )
@@ -89,13 +89,14 @@ def nodes_to_execute(context, *args, **kwargs):
     spawn_entity_node = Node(
         package="ros_gz_sim",
         executable="create",
-        arguments=['-topic', '/robot_description',
-                   '-entity', namespace.perform(context) if namespace.perform(context) != '' else 'amr',           
-                #    '-x', '1.5',#'-x', '-0.1375',#'-x', '-1.2711',
-                #    '-y', '2.5',#'-y', '0.32',#'-y', '-1.667',#'-y', '-2.5010',
-                #    '-z', '0.0025',#'-z', '0.0025',#'-z', '0.0025',
-                #    '-Y', '-3.141593']#'-Y', '-1.57079633']#'-Y', '-0.7405']
-    ])
+        arguments=[
+            '-topic', '/robot_description',
+            '-entity', namespace.perform(context) if namespace.perform(context) != '' else 'amr',
+            # '-x', '1.5',#'-x', '-0.1375',#'-x', '-1.2711',
+            # '-y', '2.5',#'-y', '0.32',#'-y', '-1.667',#'-y', '-2.5010',
+            # '-z', '0.0025',#'-z', '0.0025',#'-z', '0.0025',
+            # '-Y', '-3.141593']#'-Y', '-1.57079633']#'-Y', '-0.7405']
+        ])
 
     bridge_node = Node(
         package="ros_gz_bridge",
@@ -144,13 +145,15 @@ def nodes_to_execute(context, *args, **kwargs):
 
     # tf_monitor_process = ExecuteProcess(
     #     condition=IfCondition(LaunchConfiguration('tf_debug')),
-    #     cmd=['ros2', 'run', 'tf2_ros', 'tf2_monitor', 'camera_depth_optical_link', 'camera_rgb_optical_link'],
+    #     cmd=['ros2', 'run', 'tf2_ros', 'tf2_monitor',
+    #          'camera_depth_optical_link', 'camera_rgb_optical_link'],
     #     output='screen'
     # )
 
     # tf_echo_process = ExecuteProcess(
     #     condition=IfCondition(LaunchConfiguration('tf_debug')),
-    #     cmd=['ros2', 'run', 'tf2_ros', 'tf2_echo', 'camera_rgb_optical_link', 'camera_depth_optical_link'],
+    #     cmd=['ros2', 'run', 'tf2_ros', 'tf2_echo',
+    #          'camera_rgb_optical_link', 'camera_depth_optical_link'],
     #     output='screen'
     # )
 
@@ -196,7 +199,7 @@ def nodes_to_execute(context, *args, **kwargs):
     #     ],
     #     output='screen',
     # )
-    
+
     return [
         display_robot_gazebo,
         spawn_entity_node,
@@ -209,40 +212,42 @@ def nodes_to_execute(context, *args, **kwargs):
         # tf_echo_process
         ] + controller_spawners
 
+
 def generate_launch_description():
     # Declare launch arguments for Xacro parameters
     # world_arg = DeclareLaunchArgument(
-    #     'world', 
+    #     'world',
     #     default_value= 'simple_world.sdf',
-    #     description='World file to be loaded in Gazebo. It should be located in the "worlds" directory of the qcar_gazebo package.'
+    #     description='World file to be loaded in Gazebo. It should be located in the "worlds" '
+    #                 'directory of the qcar_gazebo package.'
     # )
 
     use_ros_control_arg = DeclareLaunchArgument(
-        'use_ros_control', 
+        'use_ros_control',
         default_value='true',
         description='Flag to enable ros_control'
     )
 
     tf_prefix_arg = DeclareLaunchArgument(
-        'tf_prefix', 
+        'tf_prefix',
         default_value='',
         description='Prefix for tf frames'
     )
 
     namespace_arg = DeclareLaunchArgument(
-        'namespace', 
+        'namespace',
         default_value='',
         description='Namespace for the robot'
     )
 
     use_ackermann_controller_arg = DeclareLaunchArgument(
-        'use_ackermann_controller', 
+        'use_ackermann_controller',
         default_value='false',
         description='Flag to enable ros2 control Ackermann controller'
     )
 
     use_sim_time_arg = DeclareLaunchArgument(
-        'use_sim_time', 
+        'use_sim_time',
         default_value='true',
         description='Flag to enable use_sim_time'
     )
@@ -250,7 +255,8 @@ def generate_launch_description():
     tf_debug_arg = DeclareLaunchArgument(
         'tf_debug',
         default_value='false',
-        description='Enable tf2_monitor and tf2_echo processes for camera depth<->rgb transform diagnostics.'
+        description='Enable tf2_monitor and tf2_echo processes for camera depth<->rgb '
+                    'transform diagnostics.'
     )
 
     models_path = os.path.join(get_package_share_path('amr_simulation'), 'models')

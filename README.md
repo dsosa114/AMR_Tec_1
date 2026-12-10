@@ -161,3 +161,7 @@ The control system foundation is complete. The next phase involves:
    - Gazebo integration
    - Sensor simulation
    - Hardware-in-the-loop testing
+
+# COllABORATORS
+
+amh19

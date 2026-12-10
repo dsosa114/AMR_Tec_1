@@ -40,7 +40,10 @@ def launch_setup(context, *args, **kwargs):
         executable='ros2_control_node',
         namespace=namespace,
         # parameters=[controllers_config_path, {'use_sim_time': use_sim_time}],
-        parameters=[ParameterFile(controllers_config_path, allow_substs=True), {'use_sim_time': use_sim_time}],
+        parameters=[
+            ParameterFile(controllers_config_path, allow_substs=True),
+            {'use_sim_time': use_sim_time},
+        ],
         # We use the tf_prefix as substitution in there, so that's why we keep it as an
         # argument for this launchfile
         remappings=[
